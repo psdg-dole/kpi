@@ -42,6 +42,7 @@
       <div class="topbar-user">
         <span id="hdr-user-badge" class="badge badge-amber"></span>
         <button class="btn btn-outline btn-sm" onclick="App.loadInitData()">รีเฟรชข้อมูล</button>
+        <button class="btn btn-outline btn-sm" onclick="Phase4.printOfficialReport()">พิมพ์ใบรับรอง (PDF)</button>
         <button class="btn btn-danger btn-sm" onclick="App.logout()">ออกจากระบบ</button>
       </div>
     </header>
@@ -60,6 +61,8 @@
 
       <!-- แท็บ 4: จัดการระบบ Admin กพร. -->
       <div id="tab-admin" class="tab-panel hidden"></div>
+      <div id="tab-rollup" class="tab-panel hidden"></div>
+      <div id="tab-risk" class="tab-panel hidden"></div>
     </main>
   </section>
 
@@ -85,5 +88,7 @@
   <script src="js/api.js"></script>
   <script src="js/kpi-engine.js"></script>
   <script src="js/app.js"></script>
+  <section id="print-area"></section>
+  <script src="js/phase4.js"></script>
 </body>
 </html>
