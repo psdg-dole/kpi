@@ -82,6 +82,12 @@ const App = {
     if (['EXECUTIVE', 'ADMIN', 'CHECKER', 'MAKER'].includes(role)) {
       tabs.push({ id: 'tab-dashboard', label: 'ภาพรวม Dashboard' });
     }
+    if (this.state.user.org_level === 'PROVINCE') {
+      tabs.push({ id: 'tab-rollup', label: 'รวมยอดระดับอำเภอ' });
+    }
+    if (['MAKER', 'CHECKER'].includes(role)) {
+      tabs.push({ id: 'tab-risk', label: 'ความเสี่ยง (ส่วนที่ 4)' });
+    }
     if (role === 'ADMIN') tabs.push({ id: 'tab-admin', label: 'จัดการระบบ (Admin)' });
 
     const nav = document.getElementById('nav-tabs');
@@ -111,6 +117,7 @@ const App = {
     this.state.reportRound = res.report_round;
     this.state.kpis = res.kpis || [];
     this.state.submissions = res.submissions || [];
+    this.state.risks = res.risks || [];
     this.state.childOrgs = res.child_orgs || [];
     this.state.dashboard = res.dashboard || [];
 
@@ -124,6 +131,8 @@ const App = {
     if (this.state.activeTab === 'tab-approve') this.renderApproveTab();
     if (this.state.activeTab === 'tab-dashboard') this.renderDashboardTab();
     if (this.state.activeTab === 'tab-admin') this.renderAdminTab();
+    if (this.state.activeTab === 'tab-rollup') Phase4.renderProvinceRollupTab();
+    if (this.state.activeTab === 'tab-risk') Phase4.renderRiskTab();
   },
 
   /* ==================== 1. หน้าจอรายงานผล (MAKER) ==================== */
