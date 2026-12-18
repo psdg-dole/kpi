@@ -24,24 +24,24 @@ const KpiEngine = {
     const weight = Number(kpi.weight) || 0;
 
     let rawScore = 0;
-    let levelText = '�ѧ����ҹ��鹵�';
+    let levelText = 'ยังไม่ผ่านขั้นต้น';
     let colorClass = 'badge-red';
 
     if (x >= t3) {
       rawScore = 100;
-      levelText = '��ҹࡳ�����٧';
+      levelText = 'ผ่านเกณฑ์ขั้นสูง';
       colorClass = 'badge-green';
     } else if (x >= t2) {
       rawScore = 75 + ((x - t2) / (t3 - t2)) * 25;
-      levelText = '��ҹࡳ�����ҵðҹ';
+      levelText = 'ผ่านเกณฑ์ขั้นมาตรฐาน';
       colorClass = 'badge-blue';
     } else if (x >= t1) {
       rawScore = 50 + ((x - t1) / (t2 - t1)) * 25;
-      levelText = '��ҹࡳ���鹵�';
+      levelText = 'ผ่านเกณฑ์ขั้นต้น';
       colorClass = 'badge-amber';
     } else if (x > 0 && t1 > 0) {
       rawScore = (x / t1) * 50;
-      levelText = '�ѧ����ҹ��鹵�';
+      levelText = 'ยังไม่ผ่านขั้นต้น';
       colorClass = 'badge-red';
     }
 
@@ -54,16 +54,18 @@ const KpiEngine = {
   },
 
   getStatusBadge(status) {
+    const key = String(status || '').trim().toUpperCase();
     const map = {
-      'DRAFT': { text: '�ѹ�֡��ҧ', cls: 'badge-gray' },
-      'WAIT_HEAD': { text: '�� ��. ��繪ͺ', cls: 'badge-amber' },
-      'WAIT_PROVINCE': { text: '�ͨѧ��Ѵ��Ǩ', cls: 'badge-amber' },
-      'WAIT_REVIEWER': { text: '��˹��¡ӡѺ� ��Ǩ', cls: 'badge-blue' },
-      'WAIT_OPDC': { text: '�� ���. �Ѻ�ͧ', cls: 'badge-blue' },
-      'CERTIFIED': { text: '�Ѻ�ͧ������', cls: 'badge-green' },
-      'RETURNED_TO_MAKER': { text: '�觡�Ѻ��� (���.)', cls: 'badge-red' },
-      'RETURNED_TO_UNIT': { text: '�觡�Ѻ��� (˹���)', cls: 'badge-red' }
+      'DRAFT': { text: 'บันทึกร่าง', cls: 'badge-gray' },
+      'WAIT_HEAD': { text: 'รอ ผอ. เห็นชอบ', cls: 'badge-amber' },
+      'WAIT_PROVINCE': { text: 'รอจังหวัดตรวจ', cls: 'badge-amber' },
+      'PROVINCE_APPROVED': { text: 'จังหวัดตรวจผ่านแล้ว', cls: 'badge-green' },
+      'WAIT_REVIEWER': { text: 'รอหน่วยกำกับฯ ตรวจ', cls: 'badge-blue' },
+      'WAIT_OPDC': { text: 'รอ กพร. รับรอง', cls: 'badge-blue' },
+      'CERTIFIED': { text: 'รับรองผลแล้ว', cls: 'badge-green' },
+      'RETURNED_TO_MAKER': { text: 'ส่งกลับแก้ไข (จนท.)', cls: 'badge-red' },
+      'RETURNED_TO_UNIT': { text: 'ส่งกลับแก้ไข (หน่วย)', cls: 'badge-red' }
     };
-    return map[status] || { text: '�ѧ�����§ҹ', cls: 'badge-gray' };
+    return map[key] || { text: 'ยังไม่รายงาน', cls: 'badge-gray' };
   }
 };
