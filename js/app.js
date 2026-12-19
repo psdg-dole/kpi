@@ -124,6 +124,9 @@ const App = {
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
     this.renderActiveTab();
+    if (res.must_change_pin) {
+      this.openChangePinModal(true);
+    }
   },
 
   renderActiveTab() {
@@ -537,22 +540,28 @@ const App = {
     });
   },
 
-  openResetPinModal() {
+  openResetPinModal(isProvinceMode = false) {
     const html = `
       <form id="reset-pin-form">
-        <div class="form-group"><label>รหัสหน่วยงาน (Username เช่น 7700, 7702)</label><input id="rp-user" class="input-control" required /></div>
+        <div class="form-group">
+          <label>${isProvinceMode ? 'รหัสอำเภอในสังกัด (Username เช่น 7701, 7702)' : 'รหัสหน่วยงาน (Username เช่น 7700, 7702)'}</label>
+          <input id="rp-user" class="input-control" required />
+        </div>
         <div class="form-group"><label>บทบาทที่ต้องการรีเซ็ต</label>
-          <select id="rp-role" class="input-control">
-            <option value="MAKER">เจ้าหน้าที่รายงานผล (MAKER)</option>
-            <option value="CHECKER">ผอ./หัวหน้าหน่วยงาน (CHECKER)</option>
-            <option value="REVIEWER">หน่วยกำกับติดตาม (REVIEWER)</option>
+          <select id="rp-role" class="input-control" onchange="document.getElementById('rp-pin').value = this.value === 'CHECKER' ? '222222' : '111111'">
+            <option value="MAKER">เจ้าหน้าที่รายงานผล (MAKER → รหัสเริ่มต้น 111111)</option>
+            <option value="CHECKER">ผอ./หัวหน้าหน่วยงาน (CHECKER → รหัสเริ่มต้น 222222)</option>
+            ${isProvinceMode ? '' : '<option value="REVIEWER">หน่วยกำกับติดตาม (REVIEWER)</option>'}
           </select>
         </div>
-        <div class="form-group"><label>รหัส PIN ใหม่ (6 หลัก)</label><input id="rp-pin" class="input-control" value="111111" minlength="4" maxlength="10" required /></div>
+        <div class="form-group">
+          <label>รหัส PIN ชั่วคราว (6 หลัก — ผู้ใช้จะถูกบังคับเปลี่ยนเมื่อเข้าระบบ)</label>
+          <input id="rp-pin" class="input-control" value="111111" pattern="[0-9]{6}" maxlength="6" required />
+        </div>
         <button type="submit" class="btn btn-primary btn-full">ยืนยันรีเซ็ตรหัส PIN</button>
       </form>
     `;
-    this.openModal('รีเซ็ตรหัส PIN หน่วยงาน', html);
+    this.openModal(isProvinceMode ? 'รีเซ็ตรหัส PIN อำเภอในสังกัด' : 'รีเซ็ตรหัส PIN หน่วยงาน', html);
     document.getElementById('reset-pin-form').addEventListener('submit', async e => {
       e.preventDefault();
       this.setLoading(true, 'กำลังรีเซ็ตรหัส PIN...');
@@ -567,6 +576,44 @@ const App = {
     });
   },
 
+  openChangePinModal(isForced = false) {
+    const html = `
+      <form id="change-pin-form">
+        ${isForced ? '<p style="color:var(--amber); font-weight:600; margin-top:0;">กรุณาตั้งรหัส PIN 6 หลักใหม่เพื่อความปลอดภัยก่อนเริ่มใช้งานระบบ (ห้ามใช้ 111111, 222222 หรือเลขซ้ำกับอีกบัญชีในหน่วยงานเดียวกัน)</p>' : ''}
+        <div class="form-group">
+          <label>รหัส PIN ใหม่ (ตัวเลข 6 หลัก)</label>
+          <input id="cp-new" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="input-control" placeholder="กรอกตัวเลข 6 หลัก" required />
+        </div>
+        <div class="form-group">
+          <label>ยืนยันรหัส PIN ใหม่อีกครั้ง</label>
+          <input id="cp-confirm" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="input-control" placeholder="กรอกให้ตรงกันอีกครั้ง" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">บันทึกรหัส PIN ใหม่</button>
+      </form>
+    `;
+    this.openModal(isForced ? 'ตั้งรหัส PIN ใหม่ (เข้าใช้งานครั้งแรก)' : 'เปลี่ยนรหัส PIN 6 หลัก', html);
+    const closeBtn = document.querySelector('#modal-root .modal-header button');
+    if (closeBtn) closeBtn.classList.toggle('hidden', isForced);
+
+    document.getElementById('change-pin-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const p1 = document.getElementById('cp-new').value.trim();
+      const p2 = document.getElementById('cp-confirm').value.trim();
+      if (p1 !== p2) return this.toast('⚠️ รหัส PIN ทั้ง 2 ช่องไม่ตรงกัน กรุณากรอกใหม่ครับ');
+
+      this.setLoading(true, 'กำลังบันทึกรหัส PIN ใหม่...');
+      const res = await ApiClient.request('changePin', { new_pin: p1 });
+      this.setLoading(false);
+      if (res.ok) {
+        if (closeBtn) closeBtn.classList.remove('hidden');
+        this.closeModal();
+        this.toast('✅ ' + res.message);
+      } else {
+        this.toast('❌ ' + res.error);
+      }
+    });
+  },
+
   async forceQueue() {
     this.setLoading(true, 'กำลังประมวลผลคิว...');
     const res = await ApiClient.request('forceProcessQueue', {});
@@ -577,6 +624,8 @@ const App = {
 
   /* ==================== Helper UI ==================== */
   openModal(title, html) {
+    const closeBtn = document.querySelector('#modal-root .modal-header button');
+    if (closeBtn) closeBtn.classList.remove('hidden');
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = html;
     document.getElementById('modal-root').classList.remove('hidden');
