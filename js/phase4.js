@@ -19,7 +19,13 @@ const Phase4 = {
       return;
     }
 
-    el.innerHTML = rollupKpis.map(kpi => {
+    const provTools = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h3 style="margin:0; color:var(--navy);">ตรวจรับรองและรวมยอดระดับอำเภอ</h3>
+        <button class="btn btn-outline btn-sm" onclick="App.openResetPinModal(true)">รีเซ็ต PIN อำเภอในสังกัด</button>
+      </div>
+    `;
+    el.innerHTML = provTools + rollupKpis.map(kpi => {
       const distRows = districts.map(d => {
         const sub = App.state.submissions.find(s => s.org_id === d.org_id && s.kpi_id === kpi.kpi_id);
         const st = KpiEngine.getStatusBadge(sub ? sub.status : '');
