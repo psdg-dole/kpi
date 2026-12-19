@@ -49,7 +49,7 @@ const AlertsUI = {
   },
 
   renderAll() {
-    if (!App.state || !App.state.user) return;
+    if (typeof App === 'undefined' || !App.state) return;
     const root = this.getRoot();
     if (!root) return;
 
@@ -59,12 +59,14 @@ const AlertsUI = {
     const bannerHtml = this.buildBannerHtml(cfg);
     if (bannerHtml) htmlParts.push(bannerHtml);
 
-    if (App.state.user.org_level === 'PROVINCE') {
-      const provHtml = this.buildProvinceTrackerHtml();
+    const u = App.state.user || App.state.session || {};
+    if (String(u.org_level || '').toUpperCase() === 'PROVINCE') {
+      const provHtml = this.buildProvinceTrackerHtml(u);
       if (provHtml) htmlParts.push(provHtml);
     }
 
     root.innerHTML = htmlParts.join('');
+    this.renderAdminStatusCard();
     this.maybeShowUrgentPopup(cfg);
   },
 
@@ -218,10 +220,10 @@ const AlertsUI = {
     }
   },
 
-  buildProvinceTrackerHtml() {
+  buildProvinceTrackerHtml(userObj) {
     let childOrgs = App.state.childOrgs || App.state.child_orgs || [];
-    if (!childOrgs.length && Array.isArray(App.state.orgs) && App.state.user) {
-      childOrgs = App.state.orgs.filter(o => o.parent_org_id === App.state.user.org_id);
+    if (!childOrgs.length && Array.isArray(App.state.orgs) && userObj && userObj.org_id) {
+      childOrgs = App.state.orgs.filter(o => o.parent_org_id === userObj.org_id);
     }
     if (!childOrgs.length) return '';
 
@@ -405,15 +407,19 @@ const AlertsUI = {
   }
 };
 
-/* ผูกอัตโนมัติกับ App.renderActiveTab เพื่อวาดแถบประกาศและการ์ด Admin ทุกครั้งที่โหลดหรือสลับแท็บ */
+/* ติดป้ายชื่อบน window ให้ app.js เรียกติด 100% และผูกกับ App.renderActiveTab โดยไม่พึ่ง window.App */
+window.AlertsUI = AlertsUI;
 (function hookAlertsToApp() {
-  if (window.App && typeof App.renderActiveTab === 'function' && !App._alertsHooked) {
-    const origRender = App.renderActiveTab.bind(App);
-    App.renderActiveTab = function(...args) {
-      origRender(...args);
-      AlertsUI.renderAll();
-      AlertsUI.renderAdminStatusCard();
-    };
-    App._alertsHooked = true;
-  }
+  const bind = () => {
+    if (typeof App !== 'undefined' && typeof App.renderActiveTab === 'function' && !App._alertsHooked) {
+      const origRender = App.renderActiveTab.bind(App);
+      App.renderActiveTab = function(...args) {
+        origRender(...args);
+        AlertsUI.renderAll();
+      };
+      App._alertsHooked = true;
+    }
+  };
+  bind();
+  document.addEventListener('DOMContentLoaded', bind);
 })();
