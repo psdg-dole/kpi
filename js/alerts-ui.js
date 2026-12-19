@@ -18,9 +18,13 @@ const AlertsUI = {
     if (!root) {
       root = document.createElement('div');
       root.id = 'alerts-banner-root';
-      const anchor = document.querySelector('.tabs') || document.getElementById('tab-report');
+      const anchor = document.querySelector('.tabs, .nav-tabs, .tab-bar, #tab-report, main');
       if (anchor && anchor.parentNode) {
-        anchor.parentNode.insertBefore(root, anchor);
+        if (anchor.tagName === 'MAIN') anchor.prepend(root);
+        else anchor.parentNode.insertBefore(root, anchor);
+      } else {
+        const appScreen = document.getElementById('app-screen') || document.body;
+        appScreen.prepend(root);
       }
     }
     return root;
@@ -132,8 +136,10 @@ const AlertsUI = {
   },
 
   buildProvinceTrackerHtml() {
-    const childOrgs = App.state.childOrgs || App.state.child_orgs || [];
-    if (!childOrgs.length) return '';
+    let childOrgs = App.state.childOrgs || App.state.child_orgs || [];
+    if (!childOrgs.length && Array.isArray(App.state.orgs) && App.state.user) {
+      childOrgs = App.state.orgs.filter(o => o.parent_org_id === App.state.user.org_id);
+    }
 
     const distKpis = (App.state.kpis || []).filter(k =>
       String(k.reporter_scope || '').toUpperCase().split(',').map(s => s.trim()).includes('DISTRICT')
