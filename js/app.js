@@ -459,85 +459,7 @@ const App = {
   },
 
   openAdminKpiModal(editKpiId = '') {
-    const k = editKpiId ? (this.state.kpis.find(x => x.kpi_id === editKpiId) || {}) : {};
-    const isEdit = Boolean(editKpiId);
-    const isActive = isEdit ? (k.is_active === true || String(k.is_active).toUpperCase() === 'TRUE') : true;
-
-    const html = `
-      <form id="admin-kpi-form">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div class="form-group"><label>รหัสตัวชี้วัด (เช่น KPI-8)</label><input id="ak-id" class="input-control" value="${k.kpi_id || ''}" ${isEdit ? 'readonly' : ''} required /></div>
-          <div class="form-group"><label>รหัสตัวชี้วัดแม่ (ถ้ามี เช่น KPI-3)</label><input id="ak-parent" class="input-control" value="${k.parent_kpi_id || ''}" /></div>
-        </div>
-        <div class="form-group"><label>ชื่อตัวชี้วัด</label><input id="ak-name" class="input-control" value="${k.kpi_name || ''}" required /></div>
-        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
-          <div class="form-group"><label>ประเภท</label>
-            <select id="ak-type" class="input-control">
-              <option value="FUNCTION" ${k.kpi_type !== 'MONITOR' ? 'selected' : ''}>FUNCTION (คิดคะแนน)</option>
-              <option value="MONITOR" ${k.kpi_type === 'MONITOR' ? 'selected' : ''}>MONITOR (ติดตามผล)</option>
-            </select>
-          </div>
-          <div class="form-group"><label>น้ำหนัก (%)</label><input id="ak-weight" type="number" step="any" class="input-control" value="${k.weight ?? 10}" required /></div>
-          <div class="form-group"><label>หน่วยวัด</label><input id="ak-unit" class="input-control" value="${k.unit_label || 'ร้อยละ'}" required /></div>
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
-          <div class="form-group"><label>เกณฑ์ขั้นต้น</label><input id="ak-t1" type="number" step="any" class="input-control" value="${k.t1_basic ?? 50}" required /></div>
-          <div class="form-group"><label>ขั้นมาตรฐาน</label><input id="ak-t2" type="number" step="any" class="input-control" value="${k.t2_standard ?? 75}" required /></div>
-          <div class="form-group"><label>ขั้นสูง</label><input id="ak-t3" type="number" step="any" class="input-control" value="${k.t3_high ?? 100}" required /></div>
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div class="form-group"><label>รหัสหน่วยกำกับฯ (เช่น OFFICE_SEC)</label><input id="ak-rev" class="input-control" value="${k.reviewer_unit_code || ''}" /></div>
-          <div class="form-group"><label>รูปแบบรวมยอดอำเภอ</label>
-            <select id="ak-rollup" class="input-control">
-              <option value="NONE" ${(k.rollup_mode || 'NONE') === 'NONE' ? 'selected' : ''}>NONE (ไม่รวมยอด)</option>
-              <option value="SUM_RATIO" ${k.rollup_mode === 'SUM_RATIO' ? 'selected' : ''}>SUM_RATIO (รวมตัวตั้ง-ตัวหาร)</option>
-              <option value="SUM_RATIO_2TERM" ${k.rollup_mode === 'SUM_RATIO_2TERM' ? 'selected' : ''}>SUM_RATIO_2TERM (2 ภาคเรียน)</option>
-              <option value="AVG" ${k.rollup_mode === 'AVG' ? 'selected' : ''}>AVG (ค่าเฉลี่ย)</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group"><label>ระดับผู้รายงาน (คั่นด้วยลูกน้ำ)</label><input id="ak-scope" class="input-control" value="${k.reporter_scope || 'PROVINCE,REGION,CENTRAL'}" /></div>
-        <div class="form-group"><label>สูตรคำนวณรอบ 9 เดือน (formula_9m)</label><input id="ak-f9" class="input-control" value="${k.formula_9m || '(a / b) * 100'}" required /></div>
-        <div class="form-group"><label>สูตรคำนวณรอบ 12 เดือน (formula_12m)</label><input id="ak-f12" class="input-control" value="${k.formula_12m || k.formula_9m || '(a / b) * 100'}" required /></div>
-        <div class="form-group"><label>โครงสร้างช่องกรอก (JSON)</label><textarea id="ak-json" rows="3" class="input-control">${k.input_config_json || '[{"key":"a","label":"ผลงาน (ตัวตั้ง)","type":"number","required":true},{"key":"b","label":"เป้าหมาย (ตัวหาร)","type":"number","required":true}]'}</textarea></div>
-        <div class="form-group">
-          <label><input type="checkbox" id="ak-active" ${isActive ? 'checked' : ''} /> เปิดใช้งานตัวชี้วัดนี้</label>
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">${isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มตัวชี้วัดใหม่'}</button>
-      </form>
-    `;
-    this.openModal(isEdit ? `แก้ไขตัวชี้วัด: ${editKpiId}` : 'เพิ่มตัวชี้วัดใหม่', html);
-
-    document.getElementById('admin-kpi-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      this.setLoading(true, 'กำลังบันทึกตัวชี้วัด...');
-      const res = await ApiClient.request('adminSaveKpi', {
-        fiscal_year: this.state.fiscalYear,
-        kpi_id: document.getElementById('ak-id').value.trim(),
-        parent_kpi_id: document.getElementById('ak-parent').value.trim(),
-        kpi_name: document.getElementById('ak-name').value.trim(),
-        kpi_type: document.getElementById('ak-type').value,
-        weight: Number(document.getElementById('ak-weight').value),
-        unit_label: document.getElementById('ak-unit').value.trim(),
-        t1_basic: Number(document.getElementById('ak-t1').value),
-        t2_standard: Number(document.getElementById('ak-t2').value),
-        t3_high: Number(document.getElementById('ak-t3').value),
-        reviewer_unit_code: document.getElementById('ak-rev').value.trim(),
-        rollup_mode: document.getElementById('ak-rollup').value,
-        reporter_scope: document.getElementById('ak-scope').value.trim(),
-        formula_9m: document.getElementById('ak-f9').value.trim(),
-        formula_12m: document.getElementById('ak-f12').value.trim(),
-        input_config_json: document.getElementById('ak-json').value.trim(),
-        allow_file_upload: true,
-        is_active: document.getElementById('ak-active').checked
-      });
-      this.setLoading(false);
-      if (res.ok) {
-        this.closeModal();
-        this.toast('✅ ' + res.message);
-        this.loadInitData();
-      } else this.toast('❌ ' + res.error);
-    });
+    KpiBuilder.open(editKpiId);
   },
 
   openResetPinModal(isProvinceMode = false) {
@@ -624,6 +546,8 @@ const App = {
 
   /* ==================== Helper UI ==================== */
   openModal(title, html) {
+    const modalBox = document.querySelector('#modal-root > div');
+    if (modalBox) modalBox.classList.remove('kb-modal-wide');
     const closeBtn = document.querySelector('#modal-root .modal-header button');
     if (closeBtn) closeBtn.classList.remove('hidden');
     document.getElementById('modal-title').textContent = title;
