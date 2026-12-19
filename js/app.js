@@ -122,8 +122,11 @@ const App = {
     this.state.dashboard = res.dashboard || [];
 
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
+    this.state.config = res.config || {};
+    this.state.mustChangePin = Boolean(res.must_change_pin);
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
     this.renderActiveTab();
+    if (window.AlertsUI) AlertsUI.renderAll();
     if (res.must_change_pin) {
       this.openChangePinModal(true);
     }
@@ -432,6 +435,7 @@ const App = {
         <h3 style="margin:0;">จัดการตัวชี้วัดปีงบประมาณ ${this.state.fiscalYear}</h3>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="App.forceQueue()">ประมวลผลคิวทันที</button>
+          <button class="btn btn-outline" onclick="AlertsUI.openAdminModal()">📢 ประกาศ / วันปิดระบบ</button>
           <button class="btn btn-outline" onclick="App.openResetPinModal()">รีเซ็ต PIN หน่วยงาน</button>
           <button class="btn btn-primary" onclick="App.openAdminKpiModal()">+ เพิ่มตัวชี้วัดใหม่</button>
         </div>
