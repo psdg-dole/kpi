@@ -153,3 +153,26 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
   .print-table th { background: #F1F5F9 !important; -webkit-print-color-adjust: exact; }
   .print-cert-box { margin-top: 24px; page-break-inside: avoid; }
 }
+
+/* Visual KPI Builder UI (สะอาดตาสไตล์ราชการยุคใหม่) */
+.kb-modal-wide { max-width: 780px !important; width: 95% !important; }
+.kb-ai-box { background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+.kb-ai-title { font-weight: 700; color: var(--navy); margin-bottom: 6px; font-size: 14px; }
+.kb-tpl-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #BFDBFE; }
+.kb-tpl-btn { background: #FFF; border: 1px solid #93C5FD; color: var(--navy); border-radius: 20px; padding: 4px 12px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.kb-tpl-btn:hover { background: var(--navy); color: #FFF; }
+.kb-section { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.kb-sec-head { font-weight: 700; color: var(--navy); font-size: 14px; margin-bottom: 10px; }
+.kb-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kb-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.kb-scope-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.kb-check-pill { display: inline-flex; align-items: center; gap: 6px; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.kb-field-row { display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr auto auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+.kb-chips-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.kb-chip { background: #E0E7FF; color: var(--navy); border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; font-weight: 600; }
+.kb-chip:hover { background: var(--navy); color: #FFF; }
+.kb-preview-box { background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; margin-top: 8px; }
+.kb-prev-res { margin-top: 8px; padding: 8px 10px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 6px; font-size: 13px; color: #166534; }
+@media (max-width: 640px) {
+  .kb-grid-2, .kb-grid-3, .kb-field-row { grid-template-columns: 1fr; }
+}
