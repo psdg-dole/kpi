@@ -267,6 +267,9 @@ const AlertsUI = {
         📢 ประกาศและเปิด-ปิดระบบ${closedTag}
         <span class="al-subtab-count">${activeCount}/${totalCount}</span>
       </button>
+      <button type="button" class="al-subtab-btn" onclick="App.openResetPinModal()">
+        🔑 รีเซ็ต PIN หน่วยงาน
+      </button>
     `;
 
     const paneKpi = document.getElementById('al-admin-pane-kpi');
