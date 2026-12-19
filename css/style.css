@@ -176,3 +176,30 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
 @media (max-width: 640px) {
   .kb-grid-2, .kb-grid-3, .kb-field-row { grid-template-columns: 1fr; }
 }
+
+/* Announcement Banner & Province Tracker UI */
+.al-banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; border: 1px solid; }
+.al-info { background: #EFF6FF; border-color: #BFDBFE; color: #1E3A8A; }
+.al-warn { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+.al-urgent { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.al-banner-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.al-banner-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.al-banner-body { margin-top: 6px; font-size: 13px; line-height: 1.55; }
+.al-dl-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
+.al-dl-info { background: #DBEAFE; color: #1E40AF; }
+.al-dl-warn { background: #FEF3C7; color: #92400E; }
+.al-dl-urgent { background: #DC2626; color: #FFFFFF; }
+.al-dl-closed { background: #E2E8F0; color: #475569; }
+
+.al-prov-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
+.al-prov-summary { padding: 12px 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; list-style: none; background: #F8FAFC; }
+.al-prov-summary::-webkit-details-marker { display: none; }
+.al-prov-toggle { font-size: 12px; color: var(--navy); font-weight: 600; }
+.al-prov-body { padding: 14px 16px; border-top: 1px solid #E2E8F0; }
+.al-prov-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.al-prov-col { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px; max-height: 220px; overflow-y: auto; }
+.al-prov-col-head { font-weight: 700; font-size: 13px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #E2E8F0; }
+.al-prov-item { font-size: 12.5px; padding: 4px 0; border-bottom: 1px dashed #E2E8F0; }
+.al-prov-item small { color: var(--muted); }
+.al-prov-empty { font-size: 12px; color: var(--muted); font-style: italic; }
+@media (max-width: 768px) { .al-prov-grid { grid-template-columns: 1fr; } }
