@@ -1,12 +1,12 @@
 /**
  * ============================================================================
- * DOLE KPI System - Scheduled Announcements, Admin Sub-tabs & Province Tracker
- * ระบบประกาศล่วงหน้าหลายเรื่อง + แยกแท็บย่อยในหน้า Admin + กล่องติดตามอำเภอ
+ * DOLE KPI System - System Lock, Scheduled Announcements & Province Tracker
+ * ระบบเปิด-ปิดรับรายงาน (อัตโนมัติ+แมนนวล) + ประกาศล่วงหน้า + กล่องติดตามอำเภอ
  * ============================================================================
  */
 const AlertsUI = {
   _lastLineText: '',
-  _adminSubTab: 'KPI', // 'KPI' | 'ANN'
+  _adminSubTab: 'KPI',
 
   esc(str) {
     return String(str ?? '')
@@ -14,13 +14,11 @@ const AlertsUI = {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   },
 
-  /* คืนค่าวันที่วันนี้ในรูปแบบ YYYY-MM-DD ตามเวลาเครื่อง (เวลาไทย) */
   getTodayStr() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
 
-  /* แปลงวันที่จาก Google Sheets ให้เป็น YYYY-MM-DD ตามเวลาไทย */
   parseLocalDateStr(val) {
     if (!val) return '';
     const s = String(val).trim();
@@ -30,7 +28,6 @@ const AlertsUI = {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
 
-  /* แปลง YYYY-MM-DD เป็นรูปแบบอ่านง่าย เช่น 21 ธ.ค. 2569 */
   formatThaiDate(dateStr) {
     const s = this.parseLocalDateStr(dateStr);
     if (!s) return '-';
@@ -39,7 +36,11 @@ const AlertsUI = {
     return `${d} ${months[m - 1] || ''} ${y + 543}`;
   },
 
-  /* ดึงรายการประกาศทั้งหมดจาก config (รองรับการย้ายข้อมูลจากประกาศเดี่ยวแบบเดิมอัตโนมัติ) */
+  isSystemClosed() {
+    const cfg = (App.state && App.state.config) || {};
+    return String(cfg.system_status || 'OPEN').toUpperCase() === 'CLOSED';
+  },
+
   getAnnouncements() {
     const cfg = (App.state && App.state.config) || {};
     if (cfg.announcements_json !== undefined && cfg.announcements_json !== '') {
@@ -50,7 +51,6 @@ const AlertsUI = {
         if (Array.isArray(list)) return list;
       } catch (e) { /* fallback */ }
     }
-    // ย้ายประกาศเดี่ยวของเดิมมาแสดงในรูปแบบใหม่
     if (cfg.announce_title || cfg.announce_body) {
       return [{
         id: cfg.announce_id || 'ANN_LEGACY',
@@ -65,7 +65,6 @@ const AlertsUI = {
     return [];
   },
 
-  /* คำนวณสถานะของประกาศแต่ละรายการเทียบกับวันนี้ */
   getAnnStatus(ann) {
     if (!ann.is_active) return { code: 'DISABLED', label: 'ปิดอยู่', badgeClass: 'al-st-off' };
     const today = this.getTodayStr();
@@ -76,7 +75,6 @@ const AlertsUI = {
     return { code: 'ACTIVE', label: 'กำลังแสดงอยู่', badgeClass: 'al-st-live' };
   },
 
-  /* คัดเฉพาะประกาศที่ "กำลังแสดงอยู่" วันนี้ เรียงตามความด่วน URGENT > WARN > INFO */
   getActiveAnnouncements() {
     const prio = { URGENT: 3, WARN: 2, INFO: 1 };
     return this.getAnnouncements()
@@ -115,9 +113,27 @@ const AlertsUI = {
     const activeList = this.getActiveAnnouncements();
     const htmlParts = [];
 
+    // 1. แถบแจ้งเตือนปิดระบบ (แสดงเด่นด้านบนสุดหากระบบปิดอยู่)
+    if (this.isSystemClosed()) {
+      htmlParts.push(`
+        <div class="al-banner al-closed-bar">
+          <div class="al-banner-top">
+            <div class="al-banner-title">
+              <span>🔒</span>
+              <span>ขณะนี้ปิดระบบรับรายงานผลตัวชี้วัดแล้ว</span>
+            </div>
+            <span class="al-dl-badge al-dl-closed">โหมดดูข้อมูลอย่างเดียว</span>
+          </div>
+          <div class="al-banner-body">หน่วยงานสามารถตรวจสอบข้อมูลเดิมได้ตามปกติ แต่ไม่สามารถบันทึกหรือส่งรายงานเพิ่มเติมได้ หากมีเหตุจำเป็นกรุณาติดต่อกลุ่มพัฒนาระบบบริหาร (กพร.)</div>
+        </div>
+      `);
+    }
+
+    // 2. แถบประกาศ + นับถอยหลังวันปิดระบบ
     const bannerHtml = this.buildBannerHtml(cfg, activeList);
     if (bannerHtml) htmlParts.push(bannerHtml);
 
+    // 3. กล่องติดตามอำเภอค้างส่ง (เฉพาะระดับจังหวัด)
     const u = App.state.user || App.state.session || {};
     if (String(u.org_level || '').toUpperCase() === 'PROVINCE') {
       const provHtml = this.buildProvinceTrackerHtml(u);
@@ -136,13 +152,13 @@ const AlertsUI = {
     const dlStr = this.parseLocalDateStr(cfg.deadline_date);
     let deadlineBadge = '';
     let countdownUrgency = '';
-    if (dlStr) {
+    if (dlStr && !this.isSystemClosed()) {
       const dl = new Date(dlStr + 'T00:00:00');
       if (!isNaN(dl.getTime())) {
         const diffDays = Math.ceil((dl - today) / 86400000);
         const thDate = this.formatThaiDate(dlStr);
         if (diffDays > 7) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-info">กำหนดปิดระบบ: ${thDate} (เหลือ ${diffDays} วัน)</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-info">ปิดระบบ: ${thDate} เวลา 24:00 น. (เหลือ ${diffDays} วัน)</span>`;
         } else if (diffDays > 3) {
           deadlineBadge = `<span class="al-dl-badge al-dl-warn">⏳ เหลืออีก ${diffDays} วัน (ปิดระบบ ${thDate})</span>`;
           countdownUrgency = 'WARN';
@@ -150,10 +166,8 @@ const AlertsUI = {
           deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 โค้งสุดท้าย! เหลืออีก ${diffDays} วัน (ปิดระบบ ${thDate})</span>`;
           countdownUrgency = 'URGENT';
         } else if (diffDays === 0) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้ายของการส่งรายงาน! (${thDate})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้าย! ปิดระบบคืนนี้เวลา 24:00 น. (${thDate})</span>`;
           countdownUrgency = 'URGENT';
-        } else {
-          deadlineBadge = `<span class="al-dl-badge al-dl-closed">🔒 เลยกำหนดปิดรับรายงานแล้ว (${thDate})</span>`;
         }
       }
     }
@@ -218,19 +232,16 @@ const AlertsUI = {
   },
 
   /* =========================================================================
-   * ส่วนจัดการแท็บย่อยในหน้า Admin (แยก "ตัวชี้วัดและระบบ" กับ "ประกาศและวันปิดระบบ")
+   * แท็บย่อยในหน้า Admin: แยก "ตัวชี้วัดและระบบ" กับ "ประกาศและวันปิดระบบ"
    * ========================================================================= */
   renderAdminSubTabs() {
     const adminTab = document.getElementById('tab-admin');
     if (!adminTab || adminTab.classList.contains('hidden')) return;
 
-    // ครอบเนื้อหาเดิมของแท็บ Admin ไว้ใน pane-kpi แล้วเพิ่มแถบแท็บย่อยด้านบน
     if (!document.getElementById('al-admin-subtabs')) {
       const paneKpi = document.createElement('div');
       paneKpi.id = 'al-admin-pane-kpi';
-      while (adminTab.firstChild) {
-        paneKpi.appendChild(adminTab.firstChild);
-      }
+      while (adminTab.firstChild) paneKpi.appendChild(adminTab.firstChild);
 
       const subtabs = document.createElement('div');
       subtabs.id = 'al-admin-subtabs';
@@ -246,13 +257,14 @@ const AlertsUI = {
 
     const activeCount = this.getActiveAnnouncements().length;
     const totalCount = this.getAnnouncements().length;
+    const closedTag = this.isSystemClosed() ? ' 🔒' : '';
 
     document.getElementById('al-admin-subtabs').innerHTML = `
       <button type="button" class="al-subtab-btn ${this._adminSubTab === 'KPI' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('KPI')">
         ⚙️ ตัวชี้วัดและระบบ
       </button>
       <button type="button" class="al-subtab-btn ${this._adminSubTab === 'ANN' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('ANN')">
-        📢 ประกาศและวันปิดระบบ
+        📢 ประกาศและเปิด-ปิดระบบ${closedTag}
         <span class="al-subtab-count">${activeCount}/${totalCount}</span>
       </button>
     `;
@@ -274,7 +286,6 @@ const AlertsUI = {
     this.renderAdminSubTabs();
   },
 
-  /* ปุ่มลัดเดิมในหน้า Admin กดแล้วพามาหน้าแท็บย่อยประกาศทันที */
   openAdminModal() {
     this.switchAdminSubTab('ANN');
   },
@@ -285,6 +296,7 @@ const AlertsUI = {
 
     const cfg = App.state.config || {};
     const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const isClosed = this.isSystemClosed();
     const list = this.getAnnouncements();
     const levelMap = {
       INFO: '<span class="al-lvl al-lvl-info">ทั่วไป (ฟ้า)</span>',
@@ -326,21 +338,43 @@ const AlertsUI = {
     `;
 
     pane.innerHTML = `
-      <!-- กล่องที่ 1: ตั้งวันปิดรับรายงาน (Countdown) -->
-      <div class="card" style="margin-bottom:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px;">
-          <div style="flex:1; min-width:240px;">
-            <div style="font-weight:700; color:var(--navy); font-size:15px; margin-bottom:4px;">⏳ กำหนดวันปิดรับรายงาน (นับถอยหลังอัตโนมัติ)</div>
-            <small style="color:var(--muted);">เหลือ ≤ 7 วันแถบจะเป็นสีเหลือง | เหลือ ≤ 3 วันแถบจะเป็นสีแดง (ลบวันที่ออกหากยังไม่กำหนด)</small>
+      <!-- กล่องที่ 1: ควบคุมการเปิด-ปิดระบบ (แมนนวล + ปิดอัตโนมัติตามวันกำหนด) -->
+      <div class="card" style="margin-bottom:16px; border-left:4px solid ${isClosed ? '#DC2626' : '#16A34A'};">
+        <div class="al-sys-grid">
+          <!-- ฝั่งซ้าย: สวิตช์เปิด-ปิดแมนนวล -->
+          <div>
+            <div style="font-weight:700; color:var(--navy); font-size:15px; margin-bottom:6px;">
+              สถานะระบบรับรายงาน:
+              ${isClosed
+                ? '<span class="al-sys-badge al-sys-closed">🔒 ปิดรับรายงานอยู่ (CLOSED)</span>'
+                : '<span class="al-sys-badge al-sys-open">🟢 เปิดรับรายงานอยู่ (OPEN)</span>'}
+            </div>
+            <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">
+              ${isClosed
+                ? 'หน่วยงานทั่วไปดูข้อมูลได้เท่านั้น หากต้องการขยายเวลาให้กดปุ่มเปิดระบบด้านล่าง'
+                : 'หน่วยงานสามารถบันทึกและส่งรายงานได้ตามปกติ (กดปิดระบบแมนนวลได้ทุกเมื่อ)'}
+            </div>
+            ${isClosed
+              ? `<button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.toggleSystemStatus('OPEN')">🔓 เปิดระบบรับรายงาน (แมนนวล)</button>`
+              : `<button type="button" class="btn btn-danger btn-sm" onclick="AlertsUI.toggleSystemStatus('CLOSED')">🔒 ปิดระบบรับรายงานทันที (แมนนวล)</button>`}
           </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input id="al-pane-deadline" type="date" class="input-control" style="width:auto;" value="${this.esc(dlStr)}" />
-            <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.saveDeadlineOnly()">บันทึกวันปิดระบบ</button>
+
+          <!-- ฝั่งขวา: ตั้งวันปิดระบบอัตโนมัติ -->
+          <div class="al-sys-divider">
+            <div style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px;">⏳ ตั้งวันปิดรับรายงานอัตโนมัติ</div>
+            <div style="font-size:12.5px; color:var(--muted); margin-bottom:8px;">
+              ระบบจะปิดรับรายงานอัตโนมัติเวลา <strong>00:00:01 น. ของวันถัดไป</strong> และล้างวันที่นี้ออกให้เอง
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input id="al-pane-deadline" type="date" min="${this.getTodayStr()}" class="input-control" style="width:auto;" value="${this.esc(dlStr)}" />
+              <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.saveDeadlineOnly()">บันทึกวันปิดระบบ</button>
+              ${dlStr ? `<button type="button" class="btn btn-outline btn-sm" onclick="AlertsUI.clearDeadline()">ล้างวันปิด</button>` : ''}
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- กล่องที่ 2: ตารางรายการประกาศทั้งหมด (รองรับตั้งเวลาล่วงหน้า) -->
+      <!-- กล่องที่ 2: ตารางรายการประกาศทั้งหมด -->
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
@@ -367,13 +401,58 @@ const AlertsUI = {
     `;
   },
 
+  async toggleSystemStatus(nextStatus) {
+    const isOpening = nextStatus === 'OPEN';
+    const msg = isOpening
+      ? 'ยืนยันการ "เปิดระบบรับรายงาน" เพื่อให้หน่วยงานส่งข้อมูลได้ใช่หรือไม่?'
+      : 'ยืนยันการ "ปิดระบบรับรายงานทันที" ใช่หรือไม่? (หน่วยงานทั่วไปจะไม่สามารถบันทึกหรือส่งข้อมูลได้)';
+    if (!confirm(msg)) return;
+
+    App.setLoading(true, isOpening ? 'กำลังเปิดระบบรับรายงาน...' : 'กำลังปิดระบบรับรายงาน...');
+    const res = await ApiClient.request('adminSaveAnnouncement', { system_status: nextStatus });
+    App.setLoading(false);
+    if (res.ok) {
+      App.toast(isOpening ? '🔓 เปิดระบบรับรายงานเรียบร้อยแล้วครับ' : '🔒 ปิดระบบรับรายงานเรียบร้อยแล้วครับ');
+      this._adminSubTab = 'ANN';
+      App.loadInitData();
+    } else {
+      App.toast('❌ ' + res.error);
+    }
+  },
+
   async saveDeadlineOnly() {
     const dl = document.getElementById('al-pane-deadline')?.value || '';
+    if (dl && dl < this.getTodayStr()) {
+      return App.toast('⚠️ กรุณาเลือกวันปิดระบบตั้งแต่วันนี้เป็นต้นไปครับ');
+    }
+
+    const payload = { deadline_date: dl };
+    if (dl && this.isSystemClosed()) {
+      if (confirm('ขณะนี้ระบบปิดอยู่ ต้องการ "เปิดระบบรับรายงาน" พร้อมตั้งวันปิดอัตโนมัตินี้เลยหรือไม่?')) {
+        payload.system_status = 'OPEN';
+      }
+    }
+
     App.setLoading(true, 'กำลังบันทึกวันปิดระบบ...');
-    const res = await ApiClient.request('adminSaveAnnouncement', { deadline_date: dl });
+    const res = await ApiClient.request('adminSaveAnnouncement', payload);
     App.setLoading(false);
     if (res.ok) {
       App.toast('✅ บันทึกวันปิดรับรายงานเรียบร้อยแล้ว');
+      this._adminSubTab = 'ANN';
+      App.loadInitData();
+    } else {
+      App.toast('❌ ' + res.error);
+    }
+  },
+
+  async clearDeadline() {
+    if (!confirm('ต้องการล้างค่าวันปิดระบบอัตโนมัติใช่หรือไม่?')) return;
+    App.setLoading(true, 'กำลังล้างวันปิดระบบ...');
+    const res = await ApiClient.request('adminSaveAnnouncement', { deadline_date: '' });
+    App.setLoading(false);
+    if (res.ok) {
+      App.toast('✅ ล้างวันปิดระบบเรียบร้อยแล้ว');
+      this._adminSubTab = 'ANN';
       App.loadInitData();
     } else {
       App.toast('❌ ' + res.error);
@@ -479,9 +558,6 @@ const AlertsUI = {
     }
   },
 
-  /* =========================================================================
-   * กล่องติดตามสถานะอำเภอในสังกัด (เฉพาะระดับจังหวัด + ปุ่มคัดลอกส่ง LINE)
-   * ========================================================================= */
   buildProvinceTrackerHtml(userObj) {
     let childOrgs = App.state.childOrgs || App.state.child_orgs || [];
     if (!childOrgs.length && Array.isArray(App.state.orgs) && userObj && userObj.org_id) {
