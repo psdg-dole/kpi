@@ -435,8 +435,6 @@ const App = {
         <h3 style="margin:0;">จัดการตัวชี้วัดปีงบประมาณ ${this.state.fiscalYear}</h3>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="App.forceQueue()">ประมวลผลคิวทันที</button>
-          <button class="btn btn-outline" onclick="AlertsUI.openAdminModal()">📢 ประกาศ / วันปิดระบบ</button>
-          <button class="btn btn-outline" onclick="App.openResetPinModal()">รีเซ็ต PIN หน่วยงาน</button>
           <button class="btn btn-primary" onclick="App.openAdminKpiModal()">+ เพิ่มตัวชี้วัดใหม่</button>
         </div>
       </div>
