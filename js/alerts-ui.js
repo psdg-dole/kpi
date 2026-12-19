@@ -1,11 +1,12 @@
 /**
  * ============================================================================
- * DOLE KPI System - Announcement Banner, Countdown, Admin Card & Province Tracker
- * แถบประกาศ กพร. + นับถอยหลังวันปิดระบบ + การ์ดจัดการประกาศในหน้า Admin + กล่องตามอำเภอ
+ * DOLE KPI System - Scheduled Announcements, Admin Sub-tabs & Province Tracker
+ * ระบบประกาศล่วงหน้าหลายเรื่อง + แยกแท็บย่อยในหน้า Admin + กล่องติดตามอำเภอ
  * ============================================================================
  */
 const AlertsUI = {
   _lastLineText: '',
+  _adminSubTab: 'KPI', // 'KPI' | 'ANN'
 
   esc(str) {
     return String(str ?? '')
@@ -13,17 +14,74 @@ const AlertsUI = {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   },
 
-  /* แปลงวันที่จาก Google Sheets (เช่น 2026-12-20T17:00:00.000Z) ให้เป็น YYYY-MM-DD ตามเวลาไทย */
+  /* คืนค่าวันที่วันนี้ในรูปแบบ YYYY-MM-DD ตามเวลาเครื่อง (เวลาไทย) */
+  getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  /* แปลงวันที่จาก Google Sheets ให้เป็น YYYY-MM-DD ตามเวลาไทย */
   parseLocalDateStr(val) {
     if (!val) return '';
     const s = String(val).trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     const d = new Date(s);
     if (isNaN(d.getTime())) return '';
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  /* แปลง YYYY-MM-DD เป็นรูปแบบอ่านง่าย เช่น 21 ธ.ค. 2569 */
+  formatThaiDate(dateStr) {
+    const s = this.parseLocalDateStr(dateStr);
+    if (!s) return '-';
+    const [y, m, d] = s.split('-').map(Number);
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return `${d} ${months[m - 1] || ''} ${y + 543}`;
+  },
+
+  /* ดึงรายการประกาศทั้งหมดจาก config (รองรับการย้ายข้อมูลจากประกาศเดี่ยวแบบเดิมอัตโนมัติ) */
+  getAnnouncements() {
+    const cfg = (App.state && App.state.config) || {};
+    if (cfg.announcements_json !== undefined && cfg.announcements_json !== '') {
+      try {
+        const list = typeof cfg.announcements_json === 'string'
+          ? JSON.parse(cfg.announcements_json)
+          : cfg.announcements_json;
+        if (Array.isArray(list)) return list;
+      } catch (e) { /* fallback */ }
+    }
+    // ย้ายประกาศเดี่ยวของเดิมมาแสดงในรูปแบบใหม่
+    if (cfg.announce_title || cfg.announce_body) {
+      return [{
+        id: cfg.announce_id || 'ANN_LEGACY',
+        title: cfg.announce_title || 'ประกาศจาก กพร.',
+        body: cfg.announce_body || '',
+        level: String(cfg.announce_level || 'INFO').toUpperCase(),
+        start_date: '',
+        end_date: this.parseLocalDateStr(cfg.announce_expire),
+        is_active: String(cfg.announce_enabled || '').toUpperCase() === 'TRUE'
+      }];
+    }
+    return [];
+  },
+
+  /* คำนวณสถานะของประกาศแต่ละรายการเทียบกับวันนี้ */
+  getAnnStatus(ann) {
+    if (!ann.is_active) return { code: 'DISABLED', label: 'ปิดอยู่', badgeClass: 'al-st-off' };
+    const today = this.getTodayStr();
+    const start = this.parseLocalDateStr(ann.start_date);
+    const end = this.parseLocalDateStr(ann.end_date);
+    if (end && today > end) return { code: 'EXPIRED', label: 'หมดอายุแล้ว', badgeClass: 'al-st-off' };
+    if (start && today < start) return { code: 'SCHEDULED', label: 'รอถึงกำหนด', badgeClass: 'al-st-sched' };
+    return { code: 'ACTIVE', label: 'กำลังแสดงอยู่', badgeClass: 'al-st-live' };
+  },
+
+  /* คัดเฉพาะประกาศที่ "กำลังแสดงอยู่" วันนี้ เรียงตามความด่วน URGENT > WARN > INFO */
+  getActiveAnnouncements() {
+    const prio = { URGENT: 3, WARN: 2, INFO: 1 };
+    return this.getAnnouncements()
+      .filter(a => this.getAnnStatus(a).code === 'ACTIVE')
+      .sort((a, b) => (prio[b.level] || 1) - (prio[a.level] || 1));
   },
 
   getRoot() {
@@ -54,9 +112,10 @@ const AlertsUI = {
     if (!root) return;
 
     const cfg = App.state.config || {};
+    const activeList = this.getActiveAnnouncements();
     const htmlParts = [];
 
-    const bannerHtml = this.buildBannerHtml(cfg);
+    const bannerHtml = this.buildBannerHtml(cfg, activeList);
     if (bannerHtml) htmlParts.push(bannerHtml);
 
     const u = App.state.user || App.state.session || {};
@@ -66,160 +125,363 @@ const AlertsUI = {
     }
 
     root.innerHTML = htmlParts.join('');
-    this.renderAdminStatusCard();
-    this.maybeShowUrgentPopup(cfg);
+    this.renderAdminSubTabs();
+    this.maybeShowUrgentPopup(activeList);
   },
 
-  buildBannerHtml(cfg) {
+  buildBannerHtml(cfg, activeList) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     const dlStr = this.parseLocalDateStr(cfg.deadline_date);
-    const expStr = this.parseLocalDateStr(cfg.announce_expire);
-
     let deadlineBadge = '';
     let countdownUrgency = '';
     if (dlStr) {
       const dl = new Date(dlStr + 'T00:00:00');
       if (!isNaN(dl.getTime())) {
         const diffDays = Math.ceil((dl - today) / 86400000);
+        const thDate = this.formatThaiDate(dlStr);
         if (diffDays > 7) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-info">กำหนดปิดระบบ: ${this.esc(dlStr)} (เหลือ ${diffDays} วัน)</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-info">กำหนดปิดระบบ: ${thDate} (เหลือ ${diffDays} วัน)</span>`;
         } else if (diffDays > 3) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-warn">⏳ เหลือเวลาอีก ${diffDays} วัน (ปิดระบบ ${this.esc(dlStr)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-warn">⏳ เหลืออีก ${diffDays} วัน (ปิดระบบ ${thDate})</span>`;
           countdownUrgency = 'WARN';
         } else if (diffDays > 0) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 โค้งสุดท้าย! เหลืออีก ${diffDays} วัน (ปิดระบบ ${this.esc(dlStr)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 โค้งสุดท้าย! เหลืออีก ${diffDays} วัน (ปิดระบบ ${thDate})</span>`;
           countdownUrgency = 'URGENT';
         } else if (diffDays === 0) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้ายของการส่งรายงาน! (${this.esc(dlStr)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้ายของการส่งรายงาน! (${thDate})</span>`;
           countdownUrgency = 'URGENT';
         } else {
-          deadlineBadge = `<span class="al-dl-badge al-dl-closed">🔒 เลยกำหนดปิดรับรายงานแล้ว (${this.esc(dlStr)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-closed">🔒 เลยกำหนดปิดรับรายงานแล้ว (${thDate})</span>`;
         }
       }
     }
 
-    const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
-    let showAnnounce = enabled && (cfg.announce_title || cfg.announce_body);
-    if (showAnnounce && expStr) {
-      const exp = new Date(expStr + 'T23:59:59');
-      if (!isNaN(exp.getTime()) && new Date() > exp) showAnnounce = false;
-    }
+    const primary = activeList[0] || null;
+    const others = activeList.slice(1);
+    if (!deadlineBadge && !primary) return '';
 
-    if (!deadlineBadge && !showAnnounce) return '';
-
-    const level = showAnnounce ? String(cfg.announce_level || 'INFO').toUpperCase() : (countdownUrgency || 'INFO');
+    const level = primary ? String(primary.level || 'INFO').toUpperCase() : (countdownUrgency || 'INFO');
     const levelClass = level === 'URGENT' ? 'al-urgent' : (level === 'WARN' ? 'al-warn' : 'al-info');
     const icon = level === 'URGENT' ? '🚨' : (level === 'WARN' ? '⚠️' : '📢');
+
+    const moreHtml = others.length ? `
+      <details class="al-more-details">
+        <summary class="al-more-summary">ดูประกาศอื่นเพิ่มเติม (+${others.length} เรื่อง) ▾</summary>
+        <div class="al-more-list">
+          ${others.map(a => {
+            const ic = a.level === 'URGENT' ? '🚨' : (a.level === 'WARN' ? '⚠️' : '📢');
+            return `
+              <div class="al-more-item">
+                <div style="font-weight:700;">${ic} ${this.esc(a.title)}</div>
+                ${a.body ? `<div style="margin-top:2px;">${this.esc(a.body).replace(/\n/g, '<br>')}</div>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </details>
+    ` : '';
 
     return `
       <div class="al-banner ${levelClass}">
         <div class="al-banner-top">
           <div class="al-banner-title">
             <span>${icon}</span>
-            <span>${showAnnounce ? this.esc(cfg.announce_title || 'ประกาศจาก กพร.') : 'แจ้งกำหนดการส่งรายงานผลตัวชี้วัด'}</span>
+            <span>${primary ? this.esc(primary.title || 'ประกาศจาก กพร.') : 'แจ้งกำหนดการส่งรายงานผลตัวชี้วัด'}</span>
           </div>
           ${deadlineBadge}
         </div>
-        ${showAnnounce && cfg.announce_body ? `<div class="al-banner-body">${this.esc(cfg.announce_body).replace(/\n/g, '<br>')}</div>` : ''}
+        ${primary && primary.body ? `<div class="al-banner-body">${this.esc(primary.body).replace(/\n/g, '<br>')}</div>` : ''}
+        ${moreHtml}
       </div>
     `;
   },
 
-  maybeShowUrgentPopup(cfg) {
+  maybeShowUrgentPopup(activeList) {
     if (App.state.mustChangePin) return;
-    const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
-    if (!enabled || String(cfg.announce_level || '').toUpperCase() !== 'URGENT') return;
-    if (!cfg.announce_title && !cfg.announce_body) return;
+    const urgentAnn = activeList.find(a => String(a.level || '').toUpperCase() === 'URGENT');
+    if (!urgentAnn) return;
 
-    const expStr = this.parseLocalDateStr(cfg.announce_expire);
-    if (expStr) {
-      const exp = new Date(expStr + 'T23:59:59');
-      if (!isNaN(exp.getTime()) && new Date() > exp) return;
-    }
-
-    const annId = cfg.announce_id || 'DEFAULT';
-    const seenKey = 'DOLE_SEEN_ANN_' + annId;
+    const seenKey = 'DOLE_SEEN_ANN_' + (urgentAnn.id || 'DEFAULT');
     if (localStorage.getItem(seenKey)) return;
 
     localStorage.setItem(seenKey, '1');
     const html = `
       <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:14px; color:#991B1B; margin-bottom:14px;">
-        <div style="font-weight:700; font-size:15px; margin-bottom:6px;">🚨 ${this.esc(cfg.announce_title || 'ประกาศด่วนจาก กพร.')}</div>
-        <div style="font-size:14px; line-height:1.6;">${this.esc(cfg.announce_body || '').replace(/\n/g, '<br>')}</div>
+        <div style="font-weight:700; font-size:15px; margin-bottom:6px;">🚨 ${this.esc(urgentAnn.title || 'ประกาศด่วนจาก กพร.')}</div>
+        <div style="font-size:14px; line-height:1.6;">${this.esc(urgentAnn.body || '').replace(/\n/g, '<br>')}</div>
       </div>
       <button class="btn btn-primary btn-full" onclick="App.closeModal()">รับทราบ</button>
     `;
     App.openModal('ประกาศสำคัญจากกลุ่มพัฒนาระบบบริหาร (กพร.)', html);
   },
 
-  /* การ์ดแสดงประกาศปัจจุบันในหน้าแท็บ Admin เพื่อให้ดู/แก้ไข/ปิดประกาศได้ทันที */
-  renderAdminStatusCard() {
+  /* =========================================================================
+   * ส่วนจัดการแท็บย่อยในหน้า Admin (แยก "ตัวชี้วัดและระบบ" กับ "ประกาศและวันปิดระบบ")
+   * ========================================================================= */
+  renderAdminSubTabs() {
     const adminTab = document.getElementById('tab-admin');
     if (!adminTab || adminTab.classList.contains('hidden')) return;
 
-    let box = document.getElementById('al-admin-status-card');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'al-admin-status-card';
-      adminTab.prepend(box);
+    // ครอบเนื้อหาเดิมของแท็บ Admin ไว้ใน pane-kpi แล้วเพิ่มแถบแท็บย่อยด้านบน
+    if (!document.getElementById('al-admin-subtabs')) {
+      const paneKpi = document.createElement('div');
+      paneKpi.id = 'al-admin-pane-kpi';
+      while (adminTab.firstChild) {
+        paneKpi.appendChild(adminTab.firstChild);
+      }
+
+      const subtabs = document.createElement('div');
+      subtabs.id = 'al-admin-subtabs';
+      subtabs.className = 'al-subtabs';
+
+      const paneAnn = document.createElement('div');
+      paneAnn.id = 'al-admin-pane-ann';
+
+      adminTab.appendChild(subtabs);
+      adminTab.appendChild(paneKpi);
+      adminTab.appendChild(paneAnn);
     }
 
-    const cfg = App.state.config || {};
-    const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
-    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
-    const expStr = this.parseLocalDateStr(cfg.announce_expire);
-    const levelMap = { INFO: 'ทั่วไป (สีฟ้า)', WARN: 'แจ้งเตือน (สีเหลือง)', URGENT: 'ด่วนมาก (สีแดง + Popup)' };
-    const levelLabel = levelMap[String(cfg.announce_level || 'INFO').toUpperCase()] || 'ทั่วไป';
+    const activeCount = this.getActiveAnnouncements().length;
+    const totalCount = this.getAnnouncements().length;
 
-    box.innerHTML = `
-      <div class="card" style="margin-bottom:14px; border-left:4px solid ${enabled ? '#1E3A8A' : '#94A3B8'}; background:#F8FAFC;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
-          <div style="flex:1; min-width:240px;">
-            <div style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px;">
-              📢 ประกาศหน้าแรกปัจจุบัน:
-              ${enabled ? '<span class="badge badge-green">เปิดแสดงอยู่</span>' : '<span class="badge" style="background:#E2E8F0;color:#475569;">ปิดอยู่</span>'}
-              ${dlStr ? `<span class="badge badge-amber" style="margin-left:4px;">วันปิดระบบ: ${this.esc(dlStr)}</span>` : ''}
+    document.getElementById('al-admin-subtabs').innerHTML = `
+      <button type="button" class="al-subtab-btn ${this._adminSubTab === 'KPI' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('KPI')">
+        ⚙️ ตัวชี้วัดและระบบ
+      </button>
+      <button type="button" class="al-subtab-btn ${this._adminSubTab === 'ANN' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('ANN')">
+        📢 ประกาศและวันปิดระบบ
+        <span class="al-subtab-count">${activeCount}/${totalCount}</span>
+      </button>
+    `;
+
+    const paneKpi = document.getElementById('al-admin-pane-kpi');
+    const paneAnn = document.getElementById('al-admin-pane-ann');
+    if (this._adminSubTab === 'ANN') {
+      paneKpi.classList.add('hidden');
+      paneAnn.classList.remove('hidden');
+      this.renderAdminAnnouncementsPane();
+    } else {
+      paneKpi.classList.remove('hidden');
+      paneAnn.classList.add('hidden');
+    }
+  },
+
+  switchAdminSubTab(tab) {
+    this._adminSubTab = tab;
+    this.renderAdminSubTabs();
+  },
+
+  /* ปุ่มลัดเดิมในหน้า Admin กดแล้วพามาหน้าแท็บย่อยประกาศทันที */
+  openAdminModal() {
+    this.switchAdminSubTab('ANN');
+  },
+
+  renderAdminAnnouncementsPane() {
+    const pane = document.getElementById('al-admin-pane-ann');
+    if (!pane) return;
+
+    const cfg = App.state.config || {};
+    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const list = this.getAnnouncements();
+    const levelMap = {
+      INFO: '<span class="al-lvl al-lvl-info">ทั่วไป (ฟ้า)</span>',
+      WARN: '<span class="al-lvl al-lvl-warn">แจ้งเตือน (เหลือง)</span>',
+      URGENT: '<span class="al-lvl al-lvl-urgent">ด่วนมาก (แดง+Popup)</span>'
+    };
+
+    const rowsHtml = list.length ? list.map(a => {
+      const st = this.getAnnStatus(a);
+      const startTxt = a.start_date ? this.formatThaiDate(a.start_date) : 'ทันที';
+      const endTxt = a.end_date ? this.formatThaiDate(a.end_date) : 'ไม่มีกำหนด';
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:700; color:var(--navy);">${this.esc(a.title)}</div>
+            <div style="font-size:12.5px; color:#475569; margin-top:2px;">${this.esc(a.body || '-').replace(/\n/g, '<br>')}</div>
+          </td>
+          <td style="white-space:nowrap;">${levelMap[a.level] || levelMap.INFO}</td>
+          <td style="font-size:12.5px; white-space:nowrap;">
+            <div>เริ่ม: ${startTxt}</div>
+            <div>สิ้นสุด: ${endTxt}</div>
+          </td>
+          <td style="white-space:nowrap;"><span class="al-st-pill ${st.badgeClass}">${st.label}</span></td>
+          <td style="white-space:nowrap;">
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="AlertsUI.openAnnFormModal('${this.esc(a.id)}')">แก้ไข</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="AlertsUI.toggleAnnouncement('${this.esc(a.id)}')">${a.is_active ? 'ปิด' : 'เปิด'}</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="AlertsUI.deleteAnnouncement('${this.esc(a.id)}')">ลบ</button>
             </div>
-            ${enabled ? `
-              <div style="font-size:13px; margin-top:4px;">
-                <strong>หัวข้อ:</strong> ${this.esc(cfg.announce_title || '-')}
-                <small style="color:var(--muted);">(${levelLabel}${expStr ? ' | หมดอายุ ' + this.esc(expStr) : ''})</small>
-              </div>
-              <div style="font-size:13px; color:#334155; margin-top:3px;">${this.esc(cfg.announce_body || '').replace(/\n/g, '<br>')}</div>
-            ` : '<div style="font-size:13px; color:var(--muted);">ยังไม่ได้เปิดแสดงข้อความประกาศ (หน่วยงานจะเห็นเฉพาะวันปิดระบบหากตั้งไว้)</div>'}
+          </td>
+        </tr>
+      `;
+    }).join('') : `
+      <tr>
+        <td colspan="5" style="text-align:center; padding:24px; color:var(--muted);">
+          ยังไม่มีรายการประกาศ กดปุ่ม "+ เพิ่มประกาศใหม่" ด้านขวาบนเพื่อสร้างหรือตั้งเวลาล่วงหน้าได้เลยครับ
+        </td>
+      </tr>
+    `;
+
+    pane.innerHTML = `
+      <!-- กล่องที่ 1: ตั้งวันปิดรับรายงาน (Countdown) -->
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px;">
+          <div style="flex:1; min-width:240px;">
+            <div style="font-weight:700; color:var(--navy); font-size:15px; margin-bottom:4px;">⏳ กำหนดวันปิดรับรายงาน (นับถอยหลังอัตโนมัติ)</div>
+            <small style="color:var(--muted);">เหลือ ≤ 7 วันแถบจะเป็นสีเหลือง | เหลือ ≤ 3 วันแถบจะเป็นสีแดง (ลบวันที่ออกหากยังไม่กำหนด)</small>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.openAdminModal()">✏️ แก้ไขประกาศ</button>
-            ${enabled ? `<button type="button" class="btn btn-outline btn-sm" onclick="AlertsUI.disableAnnouncement()">ปิดประกาศ</button>` : ''}
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="al-pane-deadline" type="date" class="input-control" style="width:auto;" value="${this.esc(dlStr)}" />
+            <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.saveDeadlineOnly()">บันทึกวันปิดระบบ</button>
           </div>
+        </div>
+      </div>
+
+      <!-- กล่องที่ 2: ตารางรายการประกาศทั้งหมด (รองรับตั้งเวลาล่วงหน้า) -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <div style="font-weight:700; color:var(--navy); font-size:15px;">📢 รายการประกาศประชาสัมพันธ์ (${list.length} เรื่อง)</div>
+            <small style="color:var(--muted);">สามารถเพิ่มประกาศเตรียมไว้ล่วงหน้าได้ ระบบจะเปิดแสดงและซ่อนอัตโนมัติตามช่วงวันที่</small>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="AlertsUI.openAnnFormModal()">+ เพิ่มประกาศใหม่</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="al-table">
+            <thead>
+              <tr>
+                <th>หัวข้อและรายละเอียดประกาศ</th>
+                <th>ระดับ</th>
+                <th>ช่วงเวลาแสดงผล</th>
+                <th>สถานะ</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
         </div>
       </div>
     `;
   },
 
-  async disableAnnouncement() {
-    if (!confirm('ต้องการปิดการแสดงประกาศหน้าแรกใช่หรือไม่?')) return;
-    const cfg = App.state.config || {};
-    App.setLoading(true, 'กำลังปิดประกาศ...');
-    const res = await ApiClient.request('adminSaveAnnouncement', {
-      deadline_date: this.parseLocalDateStr(cfg.deadline_date),
-      announce_enabled: false,
-      announce_level: cfg.announce_level || 'INFO',
-      announce_expire: this.parseLocalDateStr(cfg.announce_expire),
-      announce_title: cfg.announce_title || '',
-      announce_body: cfg.announce_body || ''
-    });
+  async saveDeadlineOnly() {
+    const dl = document.getElementById('al-pane-deadline')?.value || '';
+    App.setLoading(true, 'กำลังบันทึกวันปิดระบบ...');
+    const res = await ApiClient.request('adminSaveAnnouncement', { deadline_date: dl });
     App.setLoading(false);
     if (res.ok) {
-      App.toast('✅ ปิดประกาศหน้าแรกเรียบร้อยแล้ว');
+      App.toast('✅ บันทึกวันปิดรับรายงานเรียบร้อยแล้ว');
       App.loadInitData();
     } else {
       App.toast('❌ ' + res.error);
     }
   },
 
+  openAnnFormModal(editId = '') {
+    const list = this.getAnnouncements();
+    const item = editId ? (list.find(x => x.id === editId) || {}) : {};
+    const isEdit = Boolean(editId && item.id);
+    const level = String(item.level || 'INFO').toUpperCase();
+    const isActive = isEdit ? Boolean(item.is_active) : true;
+
+    const html = `
+      <form id="al-ann-item-form">
+        <div class="form-group">
+          <label>หัวข้อประกาศ</label>
+          <input id="al-f-title" class="input-control" placeholder="เช่น แจ้งกำหนดการส่งรายงานรอบ 9 เดือน" value="${this.esc(item.title || '')}" required />
+        </div>
+        <div class="form-group">
+          <label>รายละเอียดข้อความ</label>
+          <textarea id="al-f-body" rows="4" class="input-control" placeholder="พิมพ์รายละเอียดหรือเบอร์ติดต่อกลุ่ม กพร. ...">${this.esc(item.body || '')}</textarea>
+        </div>
+        <div class="form-group">
+          <label>ระดับความสำคัญ</label>
+          <select id="al-f-level" class="input-control">
+            <option value="INFO" ${level === 'INFO' ? 'selected' : ''}>ทั่วไป (แถบสีฟ้า)</option>
+            <option value="WARN" ${level === 'WARN' ? 'selected' : ''}>แจ้งเตือน (แถบสีเหลือง)</option>
+            <option value="URGENT" ${level === 'URGENT' ? 'selected' : ''}>ด่วนมาก (แถบสีแดง + เด้ง Popup 1 ครั้ง)</option>
+          </select>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>วันเริ่มแสดง (เว้นว่าง = แสดงทันที)</label>
+            <input id="al-f-start" type="date" class="input-control" value="${this.esc(this.parseLocalDateStr(item.start_date))}" />
+          </div>
+          <div class="form-group">
+            <label>วันสิ้นสุด (เว้นว่าง = ไม่มีกำหนด)</label>
+            <input id="al-f-end" type="date" class="input-control" value="${this.esc(this.parseLocalDateStr(item.end_date))}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label style="font-weight:600; cursor:pointer;">
+            <input type="checkbox" id="al-f-active" ${isActive ? 'checked' : ''} /> เปิดใช้งานประกาศนี้ (เมื่อถึงวันเริ่มแสดง)
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">${isEdit ? 'บันทึกการแก้ไขประกาศ' : 'เพิ่มประกาศใหม่'}</button>
+      </form>
+    `;
+
+    App.openModal(isEdit ? 'แก้ไขประกาศประชาสัมพันธ์' : 'เพิ่มประกาศประชาสัมพันธ์ใหม่', html);
+    document.getElementById('al-ann-item-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const start = document.getElementById('al-f-start').value;
+      const end = document.getElementById('al-f-end').value;
+      if (start && end && end < start) {
+        return App.toast('⚠️ วันสิ้นสุดต้องไม่น้อยกว่าวันเริ่มแสดงครับ');
+      }
+
+      const newObj = {
+        id: isEdit ? item.id : ('ANN_' + Date.now()),
+        title: document.getElementById('al-f-title').value.trim(),
+        body: document.getElementById('al-f-body').value.trim(),
+        level: document.getElementById('al-f-level').value,
+        start_date: start,
+        end_date: end,
+        is_active: document.getElementById('al-f-active').checked
+      };
+
+      const nextList = isEdit
+        ? list.map(x => x.id === item.id ? newObj : x)
+        : [newObj, ...list];
+
+      await this.saveAnnouncementsList(nextList, isEdit ? 'แก้ไขประกาศเรียบร้อยแล้ว' : 'เพิ่มประกาศใหม่เรียบร้อยแล้ว');
+    });
+  },
+
+  async toggleAnnouncement(id) {
+    const list = this.getAnnouncements();
+    const nextList = list.map(x => x.id === id ? { ...x, is_active: !x.is_active } : x);
+    await this.saveAnnouncementsList(nextList, 'อัปเดตสถานะประกาศเรียบร้อยแล้ว');
+  },
+
+  async deleteAnnouncement(id) {
+    if (!confirm('ต้องการลบประกาศนี้ใช่หรือไม่?')) return;
+    const list = this.getAnnouncements().filter(x => x.id !== id);
+    await this.saveAnnouncementsList(list, 'ลบประกาศเรียบร้อยแล้ว');
+  },
+
+  async saveAnnouncementsList(list, successMsg) {
+    App.setLoading(true, 'กำลังบันทึกรายการประกาศ...');
+    const res = await ApiClient.request('adminSaveAnnouncement', {
+      announcements_json: JSON.stringify(list)
+    });
+    App.setLoading(false);
+    if (res.ok) {
+      App.closeModal();
+      App.toast('✅ ' + successMsg);
+      this._adminSubTab = 'ANN';
+      App.loadInitData();
+    } else {
+      App.toast('❌ ' + res.error);
+    }
+  },
+
+  /* =========================================================================
+   * กล่องติดตามสถานะอำเภอในสังกัด (เฉพาะระดับจังหวัด + ปุ่มคัดลอกส่ง LINE)
+   * ========================================================================= */
   buildProvinceTrackerHtml(userObj) {
     let childOrgs = App.state.childOrgs || App.state.child_orgs || [];
     if (!childOrgs.length && Array.isArray(App.state.orgs) && userObj && userObj.org_id) {
@@ -335,79 +597,9 @@ const AlertsUI = {
       document.body.removeChild(ta);
       App.toast('✅ คัดลอกรายชื่ออำเภอค้างส่งแล้ว นำไปกดวางในกลุ่ม LINE ได้เลยครับ');
     }
-  },
-
-  openAdminModal() {
-    const cfg = App.state.config || {};
-    const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
-    const level = String(cfg.announce_level || 'INFO').toUpperCase();
-    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
-    const expStr = this.parseLocalDateStr(cfg.announce_expire);
-
-    const html = `
-      <form id="al-admin-form">
-        <div class="form-group">
-          <label>กำหนดวันปิดรับรายงาน (ระบบจะนับถอยหลังให้อัตโนมัติ)</label>
-          <input id="al-deadline" type="date" class="input-control" value="${this.esc(dlStr)}" />
-          <small style="color:var(--muted);">เหลือ ≤ 7 วันแถบจะเป็นสีเหลือง | เหลือ ≤ 3 วันแถบจะเป็นสีแดง (เว้นว่างได้หากยังไม่กำหนด)</small>
-        </div>
-        <hr style="border:none; border-top:1px solid #E2E8F0; margin:14px 0;" />
-        <div class="form-group">
-          <label style="font-weight:700; cursor:pointer;">
-            <input type="checkbox" id="al-enabled" ${enabled ? 'checked' : ''} /> เปิดแสดงข่าวประชาสัมพันธ์หน้าแรก
-          </label>
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div class="form-group">
-            <label>ระดับความสำคัญ</label>
-            <select id="al-level" class="input-control">
-              <option value="INFO" ${level === 'INFO' ? 'selected' : ''}>ทั่วไป (แถบสีฟ้า)</option>
-              <option value="WARN" ${level === 'WARN' ? 'selected' : ''}>แจ้งเตือน (แถบสีเหลือง)</option>
-              <option value="URGENT" ${level === 'URGENT' ? 'selected' : ''}>ด่วนมาก (แถบสีแดง + เด้ง Popup 1 ครั้ง)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>วันหมดอายุประกาศ (ซ่อนเองอัตโนมัติ)</label>
-            <input id="al-expire" type="date" class="input-control" value="${this.esc(expStr)}" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label>หัวข้อประกาศ</label>
-          <input id="al-title" class="input-control" placeholder="เช่น แจ้งกำหนดการรายงานผลตัวชี้วัดรอบ 9 เดือน" value="${this.esc(cfg.announce_title || '')}" />
-        </div>
-        <div class="form-group">
-          <label>รายละเอียดข้อความ</label>
-          <textarea id="al-body" rows="4" class="input-control" placeholder="พิมพ์รายละเอียดหรือช่องทางติดต่อสอบถาม กพร. ...">${this.esc(cfg.announce_body || '')}</textarea>
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">บันทึกประกาศและวันปิดระบบ</button>
-      </form>
-    `;
-
-    App.openModal('จัดการประกาศประชาสัมพันธ์ & วันปิดระบบ', html);
-    document.getElementById('al-admin-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      App.setLoading(true, 'กำลังบันทึกประกาศ...');
-      const res = await ApiClient.request('adminSaveAnnouncement', {
-        deadline_date: document.getElementById('al-deadline').value,
-        announce_enabled: document.getElementById('al-enabled').checked,
-        announce_level: document.getElementById('al-level').value,
-        announce_expire: document.getElementById('al-expire').value,
-        announce_title: document.getElementById('al-title').value.trim(),
-        announce_body: document.getElementById('al-body').value.trim()
-      });
-      App.setLoading(false);
-      if (res.ok) {
-        App.closeModal();
-        App.toast('✅ ' + res.message);
-        App.loadInitData();
-      } else {
-        App.toast('❌ ' + res.error);
-      }
-    });
   }
 };
 
-/* ติดป้ายชื่อบน window ให้ app.js เรียกติด 100% และผูกกับ App.renderActiveTab โดยไม่พึ่ง window.App */
 window.AlertsUI = AlertsUI;
 (function hookAlertsToApp() {
   const bind = () => {
