@@ -228,3 +228,16 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
 .al-more-summary { font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .al-more-list { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .al-more-item { background: rgba(255,255,255,0.65); padding: 8px 10px; border-radius: 6px; font-size: 12.5px; }
+
+/* System Open-Close Control & Closed Banner */
+.al-closed-bar { background: #1E293B; border-color: #0F172A; color: #F8FAFC; }
+.al-closed-bar .al-banner-body { color: #CBD5E1; }
+.al-sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: center; }
+.al-sys-divider { border-left: 1px solid #E2E8F0; padding-left: 16px; }
+.al-sys-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; margin-left: 6px; }
+.al-sys-open { background: #DCFCE7; color: #166534; }
+.al-sys-closed { background: #FEE2E2; color: #991B1B; }
+@media (max-width: 768px) {
+  .al-sys-grid { grid-template-columns: 1fr; }
+  .al-sys-divider { border-left: none; border-top: 1px solid #E2E8F0; padding-left: 0; padding-top: 12px; }
+}
