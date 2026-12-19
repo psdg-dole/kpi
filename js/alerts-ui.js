@@ -1,7 +1,7 @@
 /**
  * ============================================================================
- * DOLE KPI System - Announcement Banner, Countdown & Province District Tracker
- * ระบบแถบประกาศ กพร. + นับถอยหลังวันปิดระบบ + กล่องติดตามอำเภอค้างส่ง (คัดลอกส่ง LINE)
+ * DOLE KPI System - Announcement Banner, Countdown, Admin Card & Province Tracker
+ * แถบประกาศ กพร. + นับถอยหลังวันปิดระบบ + การ์ดจัดการประกาศในหน้า Admin + กล่องตามอำเภอ
  * ============================================================================
  */
 const AlertsUI = {
@@ -13,43 +13,58 @@ const AlertsUI = {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   },
 
+  /* แปลงวันที่จาก Google Sheets (เช่น 2026-12-20T17:00:00.000Z) ให้เป็น YYYY-MM-DD ตามเวลาไทย */
+  parseLocalDateStr(val) {
+    if (!val) return '';
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const d = new Date(s);
+    if (isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  },
+
   getRoot() {
     let root = document.getElementById('alerts-banner-root');
-    if (!root) {
-      root = document.createElement('div');
-      root.id = 'alerts-banner-root';
-      const anchor = document.querySelector('.tabs, .nav-tabs, .tab-bar, #tab-report, main');
-      if (anchor && anchor.parentNode) {
-        if (anchor.tagName === 'MAIN') anchor.prepend(root);
-        else anchor.parentNode.insertBefore(root, anchor);
-      } else {
-        const appScreen = document.getElementById('app-screen') || document.body;
-        appScreen.prepend(root);
-      }
+    if (root) return root;
+
+    root = document.createElement('div');
+    root.id = 'alerts-banner-root';
+    root.style.margin = '0 auto 12px auto';
+
+    const tabBar = document.querySelector('.tabs, .nav-tabs, .tab-bar');
+    const tabReport = document.getElementById('tab-report');
+    if (tabBar && tabBar.parentNode) {
+      tabBar.parentNode.insertBefore(root, tabBar);
+    } else if (tabReport && tabReport.parentNode) {
+      tabReport.parentNode.insertBefore(root, tabReport);
+    } else {
+      const main = document.querySelector('main, #app-screen, .container');
+      if (main) main.prepend(root);
+      else document.body.prepend(root);
     }
     return root;
   },
 
   renderAll() {
+    if (!App.state || !App.state.user) return;
     const root = this.getRoot();
     if (!root) return;
 
     const cfg = App.state.config || {};
     const htmlParts = [];
 
-    // 1. แถบนับถอยหลังวันปิดระบบ + ข่าวประชาสัมพันธ์จาก กพร.
     const bannerHtml = this.buildBannerHtml(cfg);
     if (bannerHtml) htmlParts.push(bannerHtml);
 
-    // 2. กล่องติดตามอำเภอค้างส่ง (แสดงเฉพาะระดับจังหวัด)
-    if (App.state.user && App.state.user.org_level === 'PROVINCE') {
+    if (App.state.user.org_level === 'PROVINCE') {
       const provHtml = this.buildProvinceTrackerHtml();
       if (provHtml) htmlParts.push(provHtml);
     }
 
     root.innerHTML = htmlParts.join('');
-
-    // 3. เด้ง Popup เฉพาะข่าวระดับ "ด่วนมาก" แค่ 1 ครั้งต่อ 1 ประกาศ (ไม่เด้งชนหน้าบังคับเปลี่ยน PIN)
     this.maybeShowUrgentPopup(cfg);
   },
 
@@ -57,35 +72,36 @@ const AlertsUI = {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // ตรวจวันปิดรับรายงาน (Countdown)
+    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const expStr = this.parseLocalDateStr(cfg.announce_expire);
+
     let deadlineBadge = '';
     let countdownUrgency = '';
-    if (cfg.deadline_date) {
-      const dl = new Date(cfg.deadline_date + 'T00:00:00');
+    if (dlStr) {
+      const dl = new Date(dlStr + 'T00:00:00');
       if (!isNaN(dl.getTime())) {
         const diffDays = Math.ceil((dl - today) / 86400000);
         if (diffDays > 7) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-info">กำหนดปิดระบบ: ${this.esc(cfg.deadline_date)} (เหลือ ${diffDays} วัน)</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-info">กำหนดปิดระบบ: ${this.esc(dlStr)} (เหลือ ${diffDays} วัน)</span>`;
         } else if (diffDays > 3) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-warn">⏳ เหลือเวลาอีก ${diffDays} วัน (ปิดระบบ ${this.esc(cfg.deadline_date)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-warn">⏳ เหลือเวลาอีก ${diffDays} วัน (ปิดระบบ ${this.esc(dlStr)})</span>`;
           countdownUrgency = 'WARN';
         } else if (diffDays > 0) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 โค้งสุดท้าย! เหลืออีก ${diffDays} วัน (ปิดระบบ ${this.esc(cfg.deadline_date)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 โค้งสุดท้าย! เหลืออีก ${diffDays} วัน (ปิดระบบ ${this.esc(dlStr)})</span>`;
           countdownUrgency = 'URGENT';
         } else if (diffDays === 0) {
-          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้ายของการส่งรายงาน! (${this.esc(cfg.deadline_date)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-urgent">🚨 วันสุดท้ายของการส่งรายงาน! (${this.esc(dlStr)})</span>`;
           countdownUrgency = 'URGENT';
         } else {
-          deadlineBadge = `<span class="al-dl-badge al-dl-closed">🔒 เลยกำหนดปิดรับรายงานแล้ว (${this.esc(cfg.deadline_date)})</span>`;
+          deadlineBadge = `<span class="al-dl-badge al-dl-closed">🔒 เลยกำหนดปิดรับรายงานแล้ว (${this.esc(dlStr)})</span>`;
         }
       }
     }
 
-    // ตรวจประกาศประชาสัมพันธ์
     const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
     let showAnnounce = enabled && (cfg.announce_title || cfg.announce_body);
-    if (showAnnounce && cfg.announce_expire) {
-      const exp = new Date(cfg.announce_expire + 'T23:59:59');
+    if (showAnnounce && expStr) {
+      const exp = new Date(expStr + 'T23:59:59');
       if (!isNaN(exp.getTime()) && new Date() > exp) showAnnounce = false;
     }
 
@@ -110,13 +126,14 @@ const AlertsUI = {
   },
 
   maybeShowUrgentPopup(cfg) {
-    if (App.state.mustChangePin) return; // ไม่แย่งหน้าต่างบังคับเปลี่ยน PIN
+    if (App.state.mustChangePin) return;
     const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
     if (!enabled || String(cfg.announce_level || '').toUpperCase() !== 'URGENT') return;
     if (!cfg.announce_title && !cfg.announce_body) return;
 
-    if (cfg.announce_expire) {
-      const exp = new Date(cfg.announce_expire + 'T23:59:59');
+    const expStr = this.parseLocalDateStr(cfg.announce_expire);
+    if (expStr) {
+      const exp = new Date(expStr + 'T23:59:59');
       if (!isNaN(exp.getTime()) && new Date() > exp) return;
     }
 
@@ -135,11 +152,78 @@ const AlertsUI = {
     App.openModal('ประกาศสำคัญจากกลุ่มพัฒนาระบบบริหาร (กพร.)', html);
   },
 
+  /* การ์ดแสดงประกาศปัจจุบันในหน้าแท็บ Admin เพื่อให้ดู/แก้ไข/ปิดประกาศได้ทันที */
+  renderAdminStatusCard() {
+    const adminTab = document.getElementById('tab-admin');
+    if (!adminTab || adminTab.classList.contains('hidden')) return;
+
+    let box = document.getElementById('al-admin-status-card');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'al-admin-status-card';
+      adminTab.prepend(box);
+    }
+
+    const cfg = App.state.config || {};
+    const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
+    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const expStr = this.parseLocalDateStr(cfg.announce_expire);
+    const levelMap = { INFO: 'ทั่วไป (สีฟ้า)', WARN: 'แจ้งเตือน (สีเหลือง)', URGENT: 'ด่วนมาก (สีแดง + Popup)' };
+    const levelLabel = levelMap[String(cfg.announce_level || 'INFO').toUpperCase()] || 'ทั่วไป';
+
+    box.innerHTML = `
+      <div class="card" style="margin-bottom:14px; border-left:4px solid ${enabled ? '#1E3A8A' : '#94A3B8'}; background:#F8FAFC;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+          <div style="flex:1; min-width:240px;">
+            <div style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px;">
+              📢 ประกาศหน้าแรกปัจจุบัน:
+              ${enabled ? '<span class="badge badge-green">เปิดแสดงอยู่</span>' : '<span class="badge" style="background:#E2E8F0;color:#475569;">ปิดอยู่</span>'}
+              ${dlStr ? `<span class="badge badge-amber" style="margin-left:4px;">วันปิดระบบ: ${this.esc(dlStr)}</span>` : ''}
+            </div>
+            ${enabled ? `
+              <div style="font-size:13px; margin-top:4px;">
+                <strong>หัวข้อ:</strong> ${this.esc(cfg.announce_title || '-')}
+                <small style="color:var(--muted);">(${levelLabel}${expStr ? ' | หมดอายุ ' + this.esc(expStr) : ''})</small>
+              </div>
+              <div style="font-size:13px; color:#334155; margin-top:3px;">${this.esc(cfg.announce_body || '').replace(/\n/g, '<br>')}</div>
+            ` : '<div style="font-size:13px; color:var(--muted);">ยังไม่ได้เปิดแสดงข้อความประกาศ (หน่วยงานจะเห็นเฉพาะวันปิดระบบหากตั้งไว้)</div>'}
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.openAdminModal()">✏️ แก้ไขประกาศ</button>
+            ${enabled ? `<button type="button" class="btn btn-outline btn-sm" onclick="AlertsUI.disableAnnouncement()">ปิดประกาศ</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  async disableAnnouncement() {
+    if (!confirm('ต้องการปิดการแสดงประกาศหน้าแรกใช่หรือไม่?')) return;
+    const cfg = App.state.config || {};
+    App.setLoading(true, 'กำลังปิดประกาศ...');
+    const res = await ApiClient.request('adminSaveAnnouncement', {
+      deadline_date: this.parseLocalDateStr(cfg.deadline_date),
+      announce_enabled: false,
+      announce_level: cfg.announce_level || 'INFO',
+      announce_expire: this.parseLocalDateStr(cfg.announce_expire),
+      announce_title: cfg.announce_title || '',
+      announce_body: cfg.announce_body || ''
+    });
+    App.setLoading(false);
+    if (res.ok) {
+      App.toast('✅ ปิดประกาศหน้าแรกเรียบร้อยแล้ว');
+      App.loadInitData();
+    } else {
+      App.toast('❌ ' + res.error);
+    }
+  },
+
   buildProvinceTrackerHtml() {
     let childOrgs = App.state.childOrgs || App.state.child_orgs || [];
     if (!childOrgs.length && Array.isArray(App.state.orgs) && App.state.user) {
       childOrgs = App.state.orgs.filter(o => o.parent_org_id === App.state.user.org_id);
     }
+    if (!childOrgs.length) return '';
 
     const distKpis = (App.state.kpis || []).filter(k =>
       String(k.reporter_scope || '').toUpperCase().split(',').map(s => s.trim()).includes('DISTRICT')
@@ -149,9 +233,9 @@ const AlertsUI = {
     const subs = App.state.submissions || [];
     const doneStatuses = ['PROVINCE_APPROVED', 'WAIT_REVIEWER', 'WAIT_OPDC', 'CERTIFIED'];
 
-    const waitMaker = [];    // 1. ยังไม่กรอก / ร่าง / ถูกส่งกลับ
-    const waitHead = [];     // 2. รอ ผอ.อำเภอเห็นชอบ
-    const waitProvince = []; // 3. ส่งมาแล้ว รอจังหวัดตรวจเอง
+    const waitMaker = [];
+    const waitHead = [];
+    const waitProvince = [];
     let completedCount = 0;
 
     childOrgs.forEach(org => {
@@ -181,7 +265,6 @@ const AlertsUI = {
     const total = childOrgs.length;
     const pendingTotal = total - completedCount;
 
-    // เตรียมข้อความพร้อมคัดลอกส่งเข้ากลุ่ม LINE จังหวัด
     const roundLabel = App.state.reportRound === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
     const lines = [
       `📢 ติดตามการรายงานผล KPI ปีงบประมาณ ${App.state.fiscalYear} (${roundLabel})`,
@@ -256,12 +339,14 @@ const AlertsUI = {
     const cfg = App.state.config || {};
     const enabled = String(cfg.announce_enabled || '').toUpperCase() === 'TRUE';
     const level = String(cfg.announce_level || 'INFO').toUpperCase();
+    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const expStr = this.parseLocalDateStr(cfg.announce_expire);
 
     const html = `
       <form id="al-admin-form">
         <div class="form-group">
           <label>กำหนดวันปิดรับรายงาน (ระบบจะนับถอยหลังให้อัตโนมัติ)</label>
-          <input id="al-deadline" type="date" class="input-control" value="${this.esc(cfg.deadline_date || '')}" />
+          <input id="al-deadline" type="date" class="input-control" value="${this.esc(dlStr)}" />
           <small style="color:var(--muted);">เหลือ ≤ 7 วันแถบจะเป็นสีเหลือง | เหลือ ≤ 3 วันแถบจะเป็นสีแดง (เว้นว่างได้หากยังไม่กำหนด)</small>
         </div>
         <hr style="border:none; border-top:1px solid #E2E8F0; margin:14px 0;" />
@@ -281,7 +366,7 @@ const AlertsUI = {
           </div>
           <div class="form-group">
             <label>วันหมดอายุประกาศ (ซ่อนเองอัตโนมัติ)</label>
-            <input id="al-expire" type="date" class="input-control" value="${this.esc(cfg.announce_expire || '')}" />
+            <input id="al-expire" type="date" class="input-control" value="${this.esc(expStr)}" />
           </div>
         </div>
         <div class="form-group">
@@ -319,3 +404,16 @@ const AlertsUI = {
     });
   }
 };
+
+/* ผูกอัตโนมัติกับ App.renderActiveTab เพื่อวาดแถบประกาศและการ์ด Admin ทุกครั้งที่โหลดหรือสลับแท็บ */
+(function hookAlertsToApp() {
+  if (window.App && typeof App.renderActiveTab === 'function' && !App._alertsHooked) {
+    const origRender = App.renderActiveTab.bind(App);
+    App.renderActiveTab = function(...args) {
+      origRender(...args);
+      AlertsUI.renderAll();
+      AlertsUI.renderAdminStatusCard();
+    };
+    App._alertsHooked = true;
+  }
+})();
