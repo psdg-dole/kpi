@@ -340,7 +340,28 @@ const AlertsUI = {
       </tr>
     `;
 
+    const activeFy = Number(cfg.active_fiscal_year || App.state.fiscalYear || 2569);
+    const activeRr = String(cfg.active_report_round || App.state.reportRound || '9M').trim().toUpperCase();
+
     pane.innerHTML = `
+      <!-- กล่องที่ 0: ตั้งค่าปีงบประมาณและรอบการรายงาน -->
+      <div class="card" style="margin-bottom:16px; border-left:4px solid var(--navy);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="font-weight:700; color:var(--navy); font-size:15px;">🗓️ กำหนดปีงบประมาณและรอบการรายงาน (Active Round)</div>
+            <small style="color:var(--muted);">เมื่อเปลี่ยนแล้ว ระบบจะสลับรอบการรายงานของทุกหน่วยงานทั่วประเทศทันที</small>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="al-pane-fy" type="number" min="2565" max="2590" class="input-control" style="width:100px;" value="${activeFy}" />
+            <select id="al-pane-rr" class="input-control" style="width:auto;">
+              <option value="9M" ${activeRr === '9M' ? 'selected' : ''}>รอบ 9 เดือน (9M)</option>
+              <option value="12M" ${activeRr === '12M' ? 'selected' : ''}>รอบ 12 เดือน (12M)</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" onclick="AlertsUI.saveRoundConfig()">บันทึกรอบรายงาน</button>
+          </div>
+        </div>
+      </div>
+
       <!-- กล่องที่ 1: ควบคุมการเปิด-ปิดระบบ (แมนนวล + ปิดอัตโนมัติตามวันกำหนด) -->
       <div class="card" style="margin-bottom:16px; border-left:4px solid ${isClosed ? '#DC2626' : '#16A34A'};">
         <div class="al-sys-grid">
@@ -404,12 +425,38 @@ const AlertsUI = {
     `;
   },
 
+  async saveRoundConfig() {
+    const fy = Number(document.getElementById('al-pane-fy')?.value);
+    const rr = document.getElementById('al-pane-rr')?.value || '9M';
+    if (!fy || fy < 2560 || fy > 2600) {
+      return App.toast('⚠️ กรุณาระบุปีงบประมาณ พ.ศ. ให้ถูกต้องครับ');
+    }
+    const label = rr === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
+    const ok = await App.confirmDialog(`ยืนยันการเปลี่ยนรอบรายงานหลักเป็น "ปีงบประมาณ ${fy} (${label})" ใช่หรือไม่?`, 'ยืนยันเปลี่ยนรอบรายงาน');
+    if (!ok) return;
+
+    App.setLoading(true, 'กำลังบันทึกรอบการรายงาน...');
+    const res = await ApiClient.request('adminSaveAnnouncement', {
+      active_fiscal_year: fy,
+      active_report_round: rr
+    });
+    App.setLoading(false);
+    if (res.ok) {
+      App.toast(`✅ เปลี่ยนเป็นปีงบประมาณ ${fy} (${label}) เรียบร้อยแล้ว`);
+      this._adminSubTab = 'ANN';
+      App.loadInitData();
+    } else {
+      App.toast('❌ ' + res.error);
+    }
+  },
+
   async toggleSystemStatus(nextStatus) {
     const isOpening = nextStatus === 'OPEN';
     const msg = isOpening
       ? 'ยืนยันการ "เปิดระบบรับรายงาน" เพื่อให้หน่วยงานส่งข้อมูลได้ใช่หรือไม่?'
       : 'ยืนยันการ "ปิดระบบรับรายงานทันที" ใช่หรือไม่? (หน่วยงานทั่วไปจะไม่สามารถบันทึกหรือส่งข้อมูลได้)';
-    if (!confirm(msg)) return;
+    const ok = await App.confirmDialog(msg, isOpening ? 'เปิดระบบรับรายงาน' : 'ปิดระบบรับรายงาน');
+    if (!ok) return;
 
     App.setLoading(true, isOpening ? 'กำลังเปิดระบบรับรายงาน...' : 'กำลังปิดระบบรับรายงาน...');
     const res = await ApiClient.request('adminSaveAnnouncement', { system_status: nextStatus });
@@ -431,9 +478,8 @@ const AlertsUI = {
 
     const payload = { deadline_date: dl };
     if (dl && this.isSystemClosed()) {
-      if (confirm('ขณะนี้ระบบปิดอยู่ ต้องการ "เปิดระบบรับรายงาน" พร้อมตั้งวันปิดอัตโนมัตินี้เลยหรือไม่?')) {
-        payload.system_status = 'OPEN';
-      }
+      const reopen = await App.confirmDialog('ขณะนี้ระบบปิดอยู่ ต้องการ "เปิดระบบรับรายงาน" พร้อมตั้งวันปิดอัตโนมัตินี้เลยหรือไม่?', 'เปิดระบบพร้อมตั้งวันปิด');
+      if (reopen) payload.system_status = 'OPEN';
     }
 
     App.setLoading(true, 'กำลังบันทึกวันปิดระบบ...');
@@ -449,7 +495,8 @@ const AlertsUI = {
   },
 
   async clearDeadline() {
-    if (!confirm('ต้องการล้างค่าวันปิดระบบอัตโนมัติใช่หรือไม่?')) return;
+    const ok = await App.confirmDialog('ต้องการล้างค่าวันปิดระบบอัตโนมัติใช่หรือไม่?', 'ล้างวันปิดระบบ');
+    if (!ok) return;
     App.setLoading(true, 'กำลังล้างวันปิดระบบ...');
     const res = await ApiClient.request('adminSaveAnnouncement', { deadline_date: '' });
     App.setLoading(false);
@@ -540,7 +587,8 @@ const AlertsUI = {
   },
 
   async deleteAnnouncement(id) {
-    if (!confirm('ต้องการลบประกาศนี้ใช่หรือไม่?')) return;
+    const ok = await App.confirmDialog('ต้องการลบประกาศนี้ใช่หรือไม่?', 'ยืนยันการลบประกาศ');
+    if (!ok) return;
     const list = this.getAnnouncements().filter(x => x.id !== id);
     await this.saveAnnouncementsList(list, 'ลบประกาศเรียบร้อยแล้ว');
   },
