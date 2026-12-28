@@ -411,37 +411,9 @@ const App = {
 
   /* ==================== 3. หน้าจอ Dashboard ผู้บริหาร ==================== */
   renderDashboardTab() {
-    const el = document.getElementById('tab-dashboard');
-    const rows = this.state.dashboard.length ? this.state.dashboard : this.state.submissions;
-    const total = rows.length;
-    const certified = rows.filter(r => r.status === 'CERTIFIED').length;
-    const pending = rows.filter(r => ['WAIT_HEAD', 'WAIT_PROVINCE', 'WAIT_REVIEWER', 'WAIT_OPDC'].includes(r.status)).length;
-
-    el.innerHTML = `
-      <div class="stat-grid">
-        <div class="stat-card"><div class="lbl">รายการรายงานทั้งหมด</div><div class="num">${total}</div></div>
-        <div class="stat-card"><div class="lbl">รอตรวจ/เห็นชอบ</div><div class="num" style="color:var(--amber);">${pending}</div></div>
-        <div class="stat-card"><div class="lbl">กพร. รับรองผลแล้ว</div><div class="num" style="color:var(--green);">${certified}</div></div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>หน่วยงาน</th><th>ตัวชี้วัด</th><th>ผลลัพธ์</th><th>คะแนนดิบ</th><th>ถ่วงน้ำหนัก</th><th>สถานะ</th></tr></thead>
-          <tbody>
-            ${rows.map(r => {
-              const st = KpiEngine.getStatusBadge(r.status);
-              return `<tr>
-                <td>${r.org_name || r.org_id}</td>
-                <td>${r.kpi_id}</td>
-                <td>${r.result_value}</td>
-                <td>${r.raw_score}</td>
-                <td><strong>${r.weighted_score}</strong></td>
-                <td><span class="badge ${st.cls}">${st.text}</span></td>
-              </tr>`;
-            }).join('') || '<tr><td colspan="6" style="text-align:center;">ยังไม่มีข้อมูลรายงานผล</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-    `;
+    if (window.DashboardUI) {
+      DashboardUI.render();
+    }
   },
 
   /* ==================== 4. หน้าจอ Admin จัดการ KPI รายปี ==================== */
