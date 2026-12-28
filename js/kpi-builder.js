@@ -15,8 +15,15 @@ const KpiBuilder = {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   },
 
-  open(editKpiId = '') {
-    const k = editKpiId ? (App.state.kpis.find(x => x.kpi_id === editKpiId) || {}) : {};
+  open(editKpiId = '', targetYear = null) {
+    const fy = Number(targetYear || App.state.adminFilterYear || App.state.fiscalYear || 2569);
+    const pool = (App.state.allKpis && App.state.allKpis.length) ? App.state.allKpis : (App.state.kpis || []);
+    const k = editKpiId
+      ? (pool.find(x => String(x.kpi_id) === String(editKpiId) && Number(x.fiscal_year) === fy)
+        || pool.find(x => String(x.kpi_id) === String(editKpiId))
+        || {})
+      : {};
+    const formYear = Number(k.fiscal_year || fy);
     this.isEdit = Boolean(editKpiId);
     const isActive = this.isEdit ? (k.is_active === true || String(k.is_active).toUpperCase() === 'TRUE') : true;
 
@@ -57,7 +64,11 @@ const KpiBuilder = {
         <!-- ส่วนที่ 1: ข้อมูลพื้นฐานและเกณฑ์คะแนน -->
         <div class="kb-section">
           <div class="kb-sec-head">1. ข้อมูลพื้นฐานและเกณฑ์คะแนน</div>
-          <div class="kb-grid-2">
+          <div class="kb-grid-3">
+            <div class="form-group">
+              <label>ปีงบประมาณ (พ.ศ.)</label>
+              <input id="kb-year" type="number" min="2560" max="2600" class="input-control" value="${formYear}" ${this.isEdit ? 'readonly style="background:#F1F5F9;"' : ''} required />
+            </div>
             <div class="form-group">
               <label>รหัสตัวชี้วัด (เช่น KPI-8)</label>
               <input id="kb-id" class="input-control" value="${this.esc(k.kpi_id || '')}" ${this.isEdit ? 'readonly style="background:#F1F5F9;"' : ''} required />
@@ -396,12 +407,15 @@ const KpiBuilder = {
 
   async save(e) {
     e.preventDefault();
+    const fy = Number(document.getElementById('kb-year')?.value || App.state.fiscalYear);
+    if (!fy || fy < 2560 || fy > 2600) return App.toast('⚠️ กรุณาระบุปีงบประมาณ (พ.ศ.) ให้ถูกต้องครับ');
+
     const scopes = Array.from(document.querySelectorAll('.kb-scope:checked')).map(cb => cb.value);
     if (!scopes.length) return App.toast('⚠️ กรุณาเลือกระดับหน่วยงานที่ต้องรายงานอย่างน้อย 1 ระดับครับ');
 
     App.setLoading(true, 'กำลังบันทึกตัวชี้วัด...');
     const res = await ApiClient.request('adminSaveKpi', {
-      fiscal_year: App.state.fiscalYear,
+      fiscal_year: fy,
       kpi_id: document.getElementById('kb-id').value.trim(),
       parent_kpi_id: document.getElementById('kb-parent').value.trim(),
       kpi_name: document.getElementById('kb-name').value.trim(),
@@ -423,6 +437,7 @@ const KpiBuilder = {
     App.setLoading(false);
 
     if (res.ok) {
+      App.state.adminFilterYear = fy;
       App.closeModal();
       App.toast('✅ ' + res.message);
       App.loadInitData();
