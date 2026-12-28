@@ -2,6 +2,7 @@ const App = {
   state: {
     user: null,
     org: null,
+    orgContacts: {},
     config: {},
     fiscalYear: 2569,
     reportRound: '9M',
@@ -30,6 +31,11 @@ const App = {
     const pin = document.getElementById('login-pin').value.trim();
     const errEl = document.getElementById('login-error');
     errEl.textContent = '';
+
+    if (!username || !pin) {
+      errEl.textContent = 'กรุณากรอกรหัสหน่วยงานและรหัส PIN ให้ครบถ้วนครับ';
+      return;
+    }
 
     this.setLoading(true, 'กำลังตรวจสอบสิทธิ์...');
     const res = await ApiClient.request('login', { username, pin });
@@ -88,6 +94,7 @@ const App = {
     if (['MAKER', 'CHECKER'].includes(role)) {
       tabs.push({ id: 'tab-risk', label: 'ความเสี่ยง (ส่วนที่ 4)' });
     }
+    tabs.push({ id: 'tab-org-profile', label: 'ข้อมูลหน่วยงาน' });
     if (role === 'ADMIN') tabs.push({ id: 'tab-admin', label: 'จัดการระบบ (Admin)' });
 
     const nav = document.getElementById('nav-tabs');
@@ -123,6 +130,7 @@ const App = {
 
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
     this.state.config = res.config || {};
+    this.state.orgContacts = res.org_contacts || {};
     this.state.mustChangePin = Boolean(res.must_change_pin);
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
     this.renderActiveTab();
@@ -139,6 +147,7 @@ const App = {
     if (this.state.activeTab === 'tab-admin') this.renderAdminTab();
     if (this.state.activeTab === 'tab-rollup') Phase4.renderProvinceRollupTab();
     if (this.state.activeTab === 'tab-risk') Phase4.renderRiskTab();
+    if (this.state.activeTab === 'tab-org-profile') this.renderOrgProfileTab();
   },
 
   /* ==================== 1. หน้าจอรายงานผล (MAKER) ==================== */
@@ -271,7 +280,7 @@ const App = {
     reader.onload = async () => {
       const base64Data = reader.result.split(',')[1];
       const res = await ApiClient.request('uploadEvidence', {
-        fiscal_year: this.state.fiscalYear, kpi_id: kpiId,
+        fiscal_year: this.state.fiscalYear, report_round: this.state.reportRound, kpi_id: kpiId,
         fileName: file.name, mimeType: file.type, base64Data
       });
       if (res.ok) {
@@ -382,11 +391,15 @@ const App = {
   async decideSubmission(subId, decision) {
     let remark = '';
     if (decision === 'REJECT') {
-      remark = prompt('กรุณาระบุเหตุผลที่ส่งกลับแก้ไข:');
-      if (!remark) return;
+      remark = await this.promptDialog('กรุณาระบุเหตุผลที่ส่งกลับแก้ไข', 'ส่งกลับแก้ไขรายงาน', 'เช่น ข้อมูลตัวเลขไม่ตรงกับไฟล์หลักฐาน...');
+      if (remark === null) return;
+      if (!remark.trim()) return this.toast('⚠️ กรุณาระบุเหตุผลก่อนส่งกลับแก้ไขครับ');
+    } else {
+      const ok = await this.confirmDialog('ยืนยันการเห็นชอบ / อนุมัติรายการนี้ใช่หรือไม่?', 'ยืนยันการพิจารณา');
+      if (!ok) return;
     }
     this.setLoading(true, 'กำลังบันทึกผลการพิจารณาเข้าคิว...');
-    const res = await ApiClient.request('updateStatus', { sub_id: subId, decision, remark });
+    const res = await ApiClient.request('updateStatus', { sub_id: subId, decision, remark: remark.trim() });
     this.setLoading(false);
     if (res.ok) this.toast('✅ บันทึกผลการพิจารณาเข้าคิวเรียบร้อย (อัปเดตภายใน 1 นาที)');
     else this.toast('❌ ' + res.error);
@@ -466,10 +479,10 @@ const App = {
 
   openResetPinModal(isProvinceMode = false) {
     const html = `
-      <form id="reset-pin-form">
+      <form id="reset-pin-form" novalidate autocomplete="off">
         <div class="form-group">
           <label>${isProvinceMode ? 'รหัสอำเภอในสังกัด (Username เช่น 7701, 7702)' : 'รหัสหน่วยงาน (Username เช่น 7700, 7702)'}</label>
-          <input id="rp-user" class="input-control" required />
+          <input id="rp-user" class="input-control" autocomplete="off" />
         </div>
         <div class="form-group"><label>บทบาทที่ต้องการรีเซ็ต</label>
           <select id="rp-role" class="input-control" onchange="document.getElementById('rp-pin').value = this.value === 'CHECKER' ? '222222' : '111111'">
@@ -480,7 +493,7 @@ const App = {
         </div>
         <div class="form-group">
           <label>รหัส PIN ชั่วคราว (6 หลัก — ผู้ใช้จะถูกบังคับเปลี่ยนเมื่อเข้าระบบ)</label>
-          <input id="rp-pin" class="input-control" value="111111" pattern="[0-9]{6}" maxlength="6" required />
+          <input id="rp-pin" class="input-control" inputmode="numeric" autocomplete="one-time-code" value="111111" maxlength="6" />
         </div>
         <button type="submit" class="btn btn-primary btn-full">ยืนยันรีเซ็ตรหัส PIN</button>
       </form>
@@ -488,11 +501,16 @@ const App = {
     this.openModal(isProvinceMode ? 'รีเซ็ตรหัส PIN อำเภอในสังกัด' : 'รีเซ็ตรหัส PIN หน่วยงาน', html);
     document.getElementById('reset-pin-form').addEventListener('submit', async e => {
       e.preventDefault();
+      const targetUser = document.getElementById('rp-user').value.trim();
+      const newPin = document.getElementById('rp-pin').value.trim();
+      if (!targetUser) return this.toast('⚠️ กรุณากรอกรหัสหน่วยงานที่ต้องการรีเซ็ตครับ');
+      if (!/^\d{6}$/.test(newPin)) return this.toast('⚠️ รหัส PIN ชั่วคราวต้องเป็นตัวเลข 6 หลักเท่านั้นครับ');
+
       this.setLoading(true, 'กำลังรีเซ็ตรหัส PIN...');
       const res = await ApiClient.request('adminResetPin', {
-        username: document.getElementById('rp-user').value.trim(),
+        username: targetUser,
         role: document.getElementById('rp-role').value,
-        new_pin: document.getElementById('rp-pin').value.trim()
+        new_pin: newPin
       });
       this.setLoading(false);
       if (res.ok) { this.closeModal(); this.toast('✅ ' + res.message); }
@@ -502,15 +520,15 @@ const App = {
 
   openChangePinModal(isForced = false) {
     const html = `
-      <form id="change-pin-form">
+      <form id="change-pin-form" novalidate autocomplete="off">
         ${isForced ? '<p style="color:var(--amber); font-weight:600; margin-top:0;">กรุณาตั้งรหัส PIN 6 หลักใหม่เพื่อความปลอดภัยก่อนเริ่มใช้งานระบบ (ห้ามใช้ 111111, 222222 หรือเลขซ้ำกับอีกบัญชีในหน่วยงานเดียวกัน)</p>' : ''}
         <div class="form-group">
           <label>รหัส PIN ใหม่ (ตัวเลข 6 หลัก)</label>
-          <input id="cp-new" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="input-control" placeholder="กรอกตัวเลข 6 หลัก" required />
+          <input id="cp-new" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="input-control" placeholder="กรอกตัวเลข 6 หลัก" />
         </div>
         <div class="form-group">
           <label>ยืนยันรหัส PIN ใหม่อีกครั้ง</label>
-          <input id="cp-confirm" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="input-control" placeholder="กรอกให้ตรงกันอีกครั้ง" required />
+          <input id="cp-confirm" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="input-control" placeholder="กรอกให้ตรงกันอีกครั้ง" />
         </div>
         <button type="submit" class="btn btn-primary btn-full">บันทึกรหัส PIN ใหม่</button>
       </form>
@@ -523,6 +541,7 @@ const App = {
       e.preventDefault();
       const p1 = document.getElementById('cp-new').value.trim();
       const p2 = document.getElementById('cp-confirm').value.trim();
+      if (!/^\d{6}$/.test(p1)) return this.toast('⚠️ กรุณากรอกรหัส PIN ใหม่เป็นตัวเลข 6 หลักเท่านั้นครับ');
       if (p1 !== p2) return this.toast('⚠️ รหัส PIN ทั้ง 2 ช่องไม่ตรงกัน กรุณากรอกใหม่ครับ');
 
       this.setLoading(true, 'กำลังบันทึกรหัส PIN ใหม่...');
@@ -566,6 +585,133 @@ const App = {
     t.textContent = msg;
     t.classList.remove('hidden');
     setTimeout(() => t.classList.add('hidden'), 4000);
+  },
+
+  /* ==================== 5. หน้าอัปเดตข้อมูลหน่วยงาน (ผอ. & จนท.รายงาน) ==================== */
+  renderOrgProfileTab() {
+    const el = document.getElementById('tab-org-profile');
+    if (!el) return;
+    const u = this.state.user || {};
+    const c = this.state.orgContacts || {};
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    el.innerHTML = `
+      <div class="card" style="max-width:780px; margin:0 auto;">
+        <h3 style="margin-top:0; color:var(--navy);">🏢 ข้อมูลผู้รับผิดชอบหน่วยงาน</h3>
+        <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:14px;">
+          <div><strong>หน่วยงาน:</strong> ${esc(u.org_name || '-')}</div>
+          <div style="color:var(--muted); margin-top:2px;">รหัสหน่วยงาน: <strong>${esc(u.org_id || '-')}</strong> | ระดับ: <strong>${esc(u.org_level || '-')}</strong></div>
+        </div>
+        <form id="org-contacts-form" novalidate>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
+            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:14px;">
+              <div style="font-weight:700; color:var(--navy); margin-bottom:10px;">👤 ผู้อำนวยการ / หัวหน้าหน่วยงาน</div>
+              <div class="form-group">
+                <label>ชื่อ-นามสกุล (รวมคำนำหน้า)</label>
+                <input id="oc-checker-name" class="input-control" value="${esc(c.checker_name)}" placeholder="เช่น นายสมชาย ใจดี" />
+              </div>
+              <div class="form-group">
+                <label>ตำแหน่ง</label>
+                <input id="oc-checker-pos" class="input-control" value="${esc(c.checker_position)}" placeholder="เช่น ผู้อำนวยการ สกร.ระดับอำเภอ..." />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>เบอร์โทรศัพท์ติดต่อ</label>
+                <input id="oc-checker-phone" type="tel" class="input-control" value="${esc(c.checker_phone)}" placeholder="เช่น 081-234-5678" />
+              </div>
+            </div>
+
+            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:14px;">
+              <div style="font-weight:700; color:var(--navy); margin-bottom:10px;">📝 เจ้าหน้าที่ผู้รายงานผลตัวชี้วัด</div>
+              <div class="form-group">
+                <label>ชื่อ-นามสกุล (รวมคำนำหน้า)</label>
+                <input id="oc-maker-name" class="input-control" value="${esc(c.maker_name)}" placeholder="เช่น นางสาวสมหญิง รักเรียน" />
+              </div>
+              <div class="form-group">
+                <label>ตำแหน่ง</label>
+                <input id="oc-maker-pos" class="input-control" value="${esc(c.maker_position)}" placeholder="เช่น นักวิชาการศึกษา" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>เบอร์โทรศัพท์ติดต่อ</label>
+                <input id="oc-maker-phone" type="tel" class="input-control" value="${esc(c.maker_phone)}" placeholder="เช่น 089-876-5432" />
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:16px; text-align:right;">
+            <button type="submit" class="btn btn-primary">💾 บันทึกข้อมูลหน่วยงาน</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.getElementById('org-contacts-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        checker_name: document.getElementById('oc-checker-name').value.trim(),
+        checker_position: document.getElementById('oc-checker-pos').value.trim(),
+        checker_phone: document.getElementById('oc-checker-phone').value.trim(),
+        maker_name: document.getElementById('oc-maker-name').value.trim(),
+        maker_position: document.getElementById('oc-maker-pos').value.trim(),
+        maker_phone: document.getElementById('oc-maker-phone').value.trim()
+      };
+      if (!payload.checker_name || !payload.maker_name) {
+        return this.toast('⚠️ กรุณากรอกชื่อ-นามสกุลของทั้ง ผอ. และเจ้าหน้าที่ผู้รายงานให้ครบถ้วนครับ');
+      }
+      this.setLoading(true, 'กำลังบันทึกข้อมูลหน่วยงาน...');
+      const res = await ApiClient.request('saveOrgContacts', payload);
+      this.setLoading(false);
+      if (res.ok) {
+        this.toast('✅ ' + res.message);
+        this.loadInitData();
+      } else {
+        this.toast('❌ ' + res.error);
+      }
+    });
+  },
+
+  /* กล่องยืนยันของระบบเอง (แทน window.confirm) */
+  confirmDialog(message, title = 'ยืนยันการดำเนินการ') {
+    return new Promise(resolve => {
+      const root = document.getElementById('dialog-root');
+      const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      document.getElementById('dialog-title').textContent = title;
+      document.getElementById('dialog-body').innerHTML = `
+        <p style="margin:0 0 18px 0; font-size:14.5px; line-height:1.6; color:#1E293B;">${esc(message)}</p>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" id="dlg-cancel" class="btn btn-outline">ยกเลิก</button>
+          <button type="button" id="dlg-ok" class="btn btn-primary">ยืนยัน</button>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      const done = val => { root.classList.add('hidden'); resolve(val); };
+      document.getElementById('dlg-cancel').onclick = () => done(false);
+      document.getElementById('dlg-ok').onclick = () => done(true);
+    });
+  },
+
+  /* กล่องรับข้อความของระบบเอง (แทน window.prompt) */
+  promptDialog(message, title = 'ระบุข้อมูลเพิ่มเติม', placeholder = '') {
+    return new Promise(resolve => {
+      const root = document.getElementById('dialog-root');
+      const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      document.getElementById('dialog-title').textContent = title;
+      document.getElementById('dialog-body').innerHTML = `
+        <div class="form-group">
+          <label style="font-weight:600;">${esc(message)}</label>
+          <textarea id="dlg-input" rows="3" class="input-control" placeholder="${esc(placeholder)}"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" id="dlg-cancel" class="btn btn-outline">ยกเลิก</button>
+          <button type="button" id="dlg-ok" class="btn btn-primary">ยืนยัน</button>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      const inp = document.getElementById('dlg-input');
+      inp.focus();
+      const done = val => { root.classList.add('hidden'); resolve(val); };
+      document.getElementById('dlg-cancel').onclick = () => done(null);
+      document.getElementById('dlg-ok').onclick = () => done(inp.value);
+    });
   }
 };
 
