@@ -7,6 +7,8 @@ const App = {
     fiscalYear: 2569,
     reportRound: '9M',
     kpis: [],
+    allKpis: [],
+    adminFilterYear: null,
     submissions: [],
     childOrgs: [],
     dashboard: [],
@@ -123,10 +125,12 @@ const App = {
     this.state.fiscalYear = res.fiscal_year;
     this.state.reportRound = res.report_round;
     this.state.kpis = res.kpis || [];
+    this.state.allKpis = res.all_kpis || [];
+    if (!this.state.adminFilterYear) this.state.adminFilterYear = res.fiscal_year;
     this.state.submissions = res.submissions || [];
     this.state.risks = res.risks || [];
     this.state.childOrgs = res.child_orgs || [];
-    this.state.dashboard = res.dashboard || [];
+    this.state.dashboard = res.dashboard || [];;
 
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
     this.state.config = res.config || {};
@@ -443,19 +447,34 @@ const App = {
   /* ==================== 4. หน้าจอ Admin จัดการ KPI รายปี ==================== */
   renderAdminTab() {
     const el = document.getElementById('tab-admin');
+    const pool = (this.state.allKpis && this.state.allKpis.length) ? this.state.allKpis : (this.state.kpis || []);
+    const viewYear = Number(this.state.adminFilterYear || this.state.fiscalYear || 2569);
+
+    const yearSet = new Set([this.state.fiscalYear - 1, this.state.fiscalYear, this.state.fiscalYear + 1, viewYear]);
+    pool.forEach(k => { if (Number(k.fiscal_year)) yearSet.add(Number(k.fiscal_year)); });
+    const yearOptions = Array.from(yearSet).sort((a, b) => b - a);
+
+    const list = pool.filter(k => Number(k.fiscal_year) === viewYear);
+
     el.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-        <h3 style="margin:0;">จัดการตัวชี้วัดปีงบประมาณ ${this.state.fiscalYear}</h3>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h3 style="margin:0;">จัดการตัวชี้วัด</h3>
+          <select class="input-control" style="width:auto; font-weight:600;" onchange="App.setAdminFilterYear(this.value)">
+            ${yearOptions.map(y => `<option value="${y}" ${y === viewYear ? 'selected' : ''}>ปีงบประมาณ ${y}${y === Number(this.state.fiscalYear) ? ' (ปีปัจจุบัน)' : ''}</option>`).join('')}
+          </select>
+        </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="App.forceQueue()">ประมวลผลคิวทันที</button>
-          <button class="btn btn-primary" onclick="App.openAdminKpiModal()">+ เพิ่มตัวชี้วัดใหม่</button>
+          <button class="btn btn-outline" onclick="App.openCopyKpiModal()">📋 คัดลอกตัวชี้วัดจากปีอื่น</button>
+          <button class="btn btn-primary" onclick="App.openAdminKpiModal('', ${viewYear})">+ เพิ่มตัวชี้วัดใหม่</button>
         </div>
       </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>รหัส</th><th>ชื่อตัวชี้วัด</th><th>น้ำหนัก</th><th>เกณฑ์ (ต้น/กลาง/สูง)</th><th>ผู้รายงาน</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
           <tbody>
-            ${this.state.kpis.map(k => {
+            ${list.length ? list.map(k => {
               const active = k.is_active === true || String(k.is_active).toUpperCase() === 'TRUE';
               return `<tr>
                 <td><strong>${k.kpi_id}</strong></td>
@@ -464,17 +483,140 @@ const App = {
                 <td>${k.t1_basic} / ${k.t2_standard} / ${k.t3_high}</td>
                 <td>${k.reporter_scope}</td>
                 <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td>
-                <td><button class="btn btn-outline btn-sm" onclick="App.openAdminKpiModal('${k.kpi_id}')">แก้ไข</button></td>
+                <td><button class="btn btn-outline btn-sm" onclick="App.openAdminKpiModal('${k.kpi_id}', ${viewYear})">แก้ไข</button></td>
               </tr>`;
-            }).join('')}
+            }).join('') : `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--muted);">ยังไม่มีตัวชี้วัดในปีงบประมาณ ${viewYear} — กด "+ เพิ่มตัวชี้วัดใหม่" หรือ "📋 คัดลอกตัวชี้วัดจากปีอื่น" ได้เลยครับ</td></tr>`}
           </tbody>
         </table>
       </div>
     `;
   },
 
-  openAdminKpiModal(editKpiId = '') {
-    KpiBuilder.open(editKpiId);
+  setAdminFilterYear(year) {
+    this.state.adminFilterYear = Number(year);
+    this.renderActiveTab();
+  },
+
+  openAdminKpiModal(editKpiId = '', targetYear = null) {
+    KpiBuilder.open(editKpiId, targetYear || this.state.adminFilterYear || this.state.fiscalYear);
+  },
+
+  openCopyKpiModal() {
+    const pool = (this.state.allKpis && this.state.allKpis.length) ? this.state.allKpis : (this.state.kpis || []);
+    const yearsWithData = Array.from(new Set(pool.map(k => Number(k.fiscal_year)).filter(Boolean))).sort((a, b) => b - a);
+    if (!yearsWithData.length) {
+      return this.toast('⚠️ ยังไม่มีตัวชี้วัดต้นทางให้คัดลอกครับ');
+    }
+
+    let defaultTarget = Number(this.state.adminFilterYear || this.state.fiscalYear || 2569);
+    const defaultSource = yearsWithData.find(y => y < defaultTarget) || yearsWithData[0];
+    if (defaultSource === defaultTarget) defaultTarget = defaultSource + 1;
+
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const html = `
+      <form id="copy-kpi-form" novalidate>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>คัดลอกจากปีงบประมาณ (ต้นทาง)</label>
+            <select id="ck-src" class="input-control">
+              ${yearsWithData.map(y => `<option value="${y}" ${y === defaultSource ? 'selected' : ''}>ปีงบประมาณ ${y}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>ไปใส่ในปีงบประมาณ (ปลายทาง)</label>
+            <input id="ck-dst" type="number" min="2560" max="2600" class="input-control" value="${defaultTarget}" />
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 6px 0;">
+          <label style="font-weight:600; margin:0;">เลือกรายการตัวชี้วัดที่ต้องการคัดลอก</label>
+          <label style="font-size:12.5px; cursor:pointer; color:var(--navy);">
+            <input type="checkbox" id="ck-all" checked /> เลือกทั้งหมด
+          </label>
+        </div>
+        <div id="ck-list" style="max-height:240px; overflow-y:auto; border:1px solid #E2E8F0; border-radius:8px; padding:8px; background:#F8FAFC; margin-bottom:12px;"></div>
+
+        <div class="form-group">
+          <label style="font-size:13px; cursor:pointer;">
+            <input type="checkbox" id="ck-overwrite" /> เขียนทับตัวชี้วัดที่รหัสซ้ำในปีปลายทาง <small style="color:var(--muted);">(ถ้าไม่ติ๊ก ระบบจะข้ามข้อที่ซ้ำให้อัตโนมัติ)</small>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">📋 คัดลอกตัวชี้วัดที่เลือก</button>
+      </form>
+    `;
+
+    this.openModal('คัดลอกตัวชี้วัดจากปีที่ผ่านมา', html);
+
+    const renderList = () => {
+      const srcY = Number(document.getElementById('ck-src').value);
+      const dstY = Number(document.getElementById('ck-dst').value);
+      const srcList = pool.filter(k => Number(k.fiscal_year) === srcY);
+      const dstIds = new Set(pool.filter(k => Number(k.fiscal_year) === dstY).map(k => String(k.kpi_id).trim()));
+      const listEl = document.getElementById('ck-list');
+
+      if (!srcList.length) {
+        listEl.innerHTML = `<div style="text-align:center; padding:16px; color:var(--muted);">ไม่พบตัวชี้วัดในปีงบประมาณ ${srcY}</div>`;
+        return;
+      }
+      listEl.innerHTML = srcList.map(k => {
+        const exists = dstIds.has(String(k.kpi_id).trim());
+        return `
+          <label style="display:flex; align-items:flex-start; gap:8px; padding:6px 4px; border-bottom:1px solid #E2E8F0; cursor:pointer; font-size:13px;">
+            <input type="checkbox" class="ck-item" value="${esc(k.kpi_id)}" ${exists ? '' : 'checked'} style="margin-top:3px;" />
+            <div style="flex:1;">
+              <strong>${esc(k.kpi_id)}</strong>: ${esc(k.kpi_name)}
+              ${exists ? '<span class="badge badge-amber" style="margin-left:6px; font-size:11px;">มีรหัสนี้แล้วในปีปลายทาง</span>' : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+      const allBox = document.getElementById('ck-all');
+      if (allBox) allBox.checked = Array.from(document.querySelectorAll('.ck-item')).every(cb => cb.checked);
+    };
+
+    document.getElementById('ck-src').addEventListener('change', renderList);
+    document.getElementById('ck-dst').addEventListener('input', renderList);
+    document.getElementById('ck-all').addEventListener('change', e => {
+      document.querySelectorAll('.ck-item').forEach(cb => cb.checked = e.target.checked);
+    });
+    renderList();
+
+    document.getElementById('copy-kpi-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const srcY = Number(document.getElementById('ck-src').value);
+      const dstY = Number(document.getElementById('ck-dst').value);
+      const kpiIds = Array.from(document.querySelectorAll('.ck-item:checked')).map(cb => cb.value);
+      const overwrite = document.getElementById('ck-overwrite').checked;
+
+      if (!dstY || dstY < 2560 || dstY > 2600) return this.toast('⚠️ กรุณาระบุปีงบประมาณปลายทางให้ถูกต้องครับ');
+      if (srcY === dstY) return this.toast('⚠️ ปีงบประมาณต้นทางและปลายทางต้องไม่เป็นปีเดียวกันครับ');
+      if (!kpiIds.length) return this.toast('⚠️ กรุณาติ๊กเลือกตัวชี้วัดอย่างน้อย 1 ข้อครับ');
+
+      const ok = await this.confirmDialog(
+        `ยืนยันการคัดลอกตัวชี้วัดจำนวน ${kpiIds.length} ข้อ จากปีงบประมาณ ${srcY} ไปยังปีงบประมาณ ${dstY} ใช่หรือไม่?`,
+        'ยืนยันการคัดลอกตัวชี้วัด'
+      );
+      if (!ok) return;
+
+      this.setLoading(true, 'กำลังคัดลอกตัวชี้วัดข้ามปี...');
+      const res = await ApiClient.request('adminCopyKpisFromYear', {
+        source_year: srcY,
+        target_year: dstY,
+        kpi_ids: kpiIds,
+        overwrite
+      });
+      this.setLoading(false);
+
+      if (res.ok) {
+        this.state.adminFilterYear = dstY;
+        this.closeModal();
+        this.toast('✅ ' + res.message);
+        this.loadInitData();
+      } else {
+        this.toast('❌ ' + res.error);
+      }
+    });
   },
 
   openResetPinModal(isProvinceMode = false) {
