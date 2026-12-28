@@ -17,14 +17,14 @@
       <h1>ระบบรายงานผลตัวชี้วัด (KPIs)</h1>
       <p class="sub">กลุ่มพัฒนาระบบบริหาร (กพร.) กรมส่งเสริมการเรียนรู้</p>
 
-      <form id="login-form">
+      <form id="login-form" novalidate autocomplete="off">
         <div class="form-group">
           <label for="login-user">รหัสหน่วยงาน (Username)</label>
-          <input type="text" id="login-user" class="input-control" placeholder="เช่น 7700, 7702, OPDC_ADMIN" required />
+          <input type="text" id="login-user" class="input-control" autocomplete="off" placeholder="เช่น 7700, 7702, OPDC_ADMIN" />
         </div>
         <div class="form-group">
           <label for="login-pin">รหัส PIN 6 หลัก (แยกสิทธิ์ เจ้าหน้าที่ / ผอ.)</label>
-          <input type="password" id="login-pin" class="input-control" maxlength="10" placeholder="กรอกรหัส PIN" required />
+          <input type="password" id="login-pin" class="input-control" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="กรอกรหัส PIN" />
         </div>
         <button type="submit" class="btn btn-primary btn-full">เข้าสู่ระบบ</button>
       </form>
@@ -64,6 +64,7 @@
       <div id="tab-admin" class="tab-panel hidden"></div>
       <div id="tab-rollup" class="tab-panel hidden"></div>
       <div id="tab-risk" class="tab-panel hidden"></div>
+      <div id="tab-org-profile" class="tab-panel hidden"></div>
     </main>
   </section>
 
@@ -75,6 +76,16 @@
         <button class="btn btn-outline btn-sm" onclick="App.closeModal()">ปิด</button>
       </div>
       <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- กล่องยืนยัน/กรอกข้อความของระบบ (แทน Browser confirm/prompt) -->
+  <div id="dialog-root" class="modal-backdrop hidden" style="z-index: 1200;">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 id="dialog-title" style="margin:0; color:var(--navy);">ยืนยันการดำเนินการ</h3>
+      </div>
+      <div id="dialog-body"></div>
     </div>
   </div>
 
