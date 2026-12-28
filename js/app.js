@@ -450,9 +450,13 @@ const App = {
     const pool = (this.state.allKpis && this.state.allKpis.length) ? this.state.allKpis : (this.state.kpis || []);
     const viewYear = Number(this.state.adminFilterYear || this.state.fiscalYear || 2569);
 
-    const yearSet = new Set([this.state.fiscalYear - 1, this.state.fiscalYear, this.state.fiscalYear + 1, viewYear]);
+    // คำนวณปีงบประมาณไทยปัจจุบันตามรอบ 1 ต.ค. - 30 ก.ย. (getMonth() 9 = เดือนตุลาคม)
+    const now = new Date();
+    const currentThaiFY = now.getFullYear() + 543 + (now.getMonth() >= 9 ? 1 : 0);
+
+    const yearSet = new Set([currentThaiFY - 1, currentThaiFY, currentThaiFY + 1, Number(this.state.fiscalYear), viewYear]);
     pool.forEach(k => { if (Number(k.fiscal_year)) yearSet.add(Number(k.fiscal_year)); });
-    const yearOptions = Array.from(yearSet).sort((a, b) => b - a);
+    const yearOptions = Array.from(yearSet).filter(Boolean).sort((a, b) => b - a);
 
     const list = pool.filter(k => Number(k.fiscal_year) === viewYear);
 
@@ -461,7 +465,7 @@ const App = {
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <h3 style="margin:0;">จัดการตัวชี้วัด</h3>
           <select class="input-control" style="width:auto; font-weight:600;" onchange="App.setAdminFilterYear(this.value)">
-            ${yearOptions.map(y => `<option value="${y}" ${y === viewYear ? 'selected' : ''}>ปีงบประมาณ ${y}${y === Number(this.state.fiscalYear) ? ' (ปีปัจจุบัน)' : ''}</option>`).join('')}
+            ${yearOptions.map(y => `<option value="${y}" ${y === viewYear ? 'selected' : ''}>ปีงบประมาณ ${y}${y === Number(this.state.fiscalYear) ? ' (รอบใช้งานจริง)' : ''}</option>`).join('')}
           </select>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -482,8 +486,13 @@ const App = {
                 <td>${k.kpi_type === 'MONITOR' ? 'ติดตามผล' : k.weight + '%'}</td>
                 <td>${k.t1_basic} / ${k.t2_standard} / ${k.t3_high}</td>
                 <td>${k.reporter_scope}</td>
-                <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td>
-                <td><button class="btn btn-outline btn-sm" onclick="App.openAdminKpiModal('${k.kpi_id}', ${viewYear})">แก้ไข</button></td>
+                <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'เปิด' : 'ปิด'}</span></td>
+                <td style="white-space:nowrap;">
+                  <div style="display:flex; gap:4px;">
+                    <button class="btn btn-outline btn-sm" onclick="App.openAdminKpiModal('${k.kpi_id}', ${viewYear})">แก้ไข</button>
+                    <button class="btn btn-danger btn-sm" onclick="App.deleteKpi('${k.kpi_id}', ${viewYear})">ลบ</button>
+                  </div>
+                </td>
               </tr>`;
             }).join('') : `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--muted);">ยังไม่มีตัวชี้วัดในปีงบประมาณ ${viewYear} — กด "+ เพิ่มตัวชี้วัดใหม่" หรือ "📋 คัดลอกตัวชี้วัดจากปีอื่น" ได้เลยครับ</td></tr>`}
           </tbody>
@@ -499,6 +508,24 @@ const App = {
 
   openAdminKpiModal(editKpiId = '', targetYear = null) {
     KpiBuilder.open(editKpiId, targetYear || this.state.adminFilterYear || this.state.fiscalYear);
+  },
+
+  async deleteKpi(kpiId, fiscalYear) {
+    const ok = await this.confirmDialog(
+      `ยืนยันการลบตัวชี้วัด "${kpiId}" ของปีงบประมาณ ${fiscalYear} ใช่หรือไม่? (หากมีหน่วยงานส่งรายงานแล้ว ระบบจะป้องกันไม่ให้ลบครับ)`,
+      'ยืนยันการลบตัวชี้วัด'
+    );
+    if (!ok) return;
+
+    this.setLoading(true, 'กำลังลบตัวชี้วัด...');
+    const res = await ApiClient.request('adminDeleteKpi', { fiscal_year: fiscalYear, kpi_id: kpiId });
+    this.setLoading(false);
+    if (res.ok) {
+      this.toast('✅ ' + res.message);
+      this.loadInitData();
+    } else {
+      this.toast('❌ ' + res.error);
+    }
   },
 
   openCopyKpiModal() {
