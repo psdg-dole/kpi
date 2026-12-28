@@ -241,3 +241,21 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
   .al-sys-grid { grid-template-columns: 1fr; }
   .al-sys-divider { border-left: none; border-top: 1px solid #E2E8F0; padding-left: 0; padding-top: 12px; }
 }
+
+/* Executive Dashboard UI */
+.db-header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.db-export-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.db-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.db-stat-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-top: 4px solid var(--navy); border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+.db-card-green { border-top-color: var(--green); }
+.db-card-amber { border-top-color: var(--amber); }
+.db-card-red { border-top-color: var(--red); }
+.db-stat-lbl { font-size: 13px; color: var(--muted); font-weight: 600; }
+.db-stat-num { font-size: 28px; font-weight: 700; color: var(--navy); line-height: 1.2; margin: 4px 0; }
+.db-stat-sub { font-size: 12px; color: #475569; }
+
+.db-filter-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px; margin-bottom: 16px; align-items: center; }
+.db-kpi-bars { display: flex; flex-direction: column; gap: 10px; }
+.db-kpi-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.db-bar-track { width: 100%; height: 8px; background: #E2E8F0; border-radius: 99px; overflow: hidden; }
+.db-bar-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
