@@ -332,3 +332,39 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
   .app-sidebar, .sidebar-backdrop, .sidebar-toggle-btn { display: none !important; }
   .app-main { padding: 0 !important; }
 }
+
+/* ==========================================================================
+   Organization Logo (หน้า Login และแถบหัวเว็บ Topbar)
+   ========================================================================== */
+.login-logo-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.login-logo-img {
+  height: 84px;
+  width: auto;
+  max-width: 180px;
+  object-fit: contain;
+  display: block;
+}
+
+.topbar-logo {
+  height: 40px;
+  width: auto;
+  max-width: 48px;
+  object-fit: contain;
+  flex-shrink: 0;
+  /* หากโลโก้มีสีเข้มกลืนกับแถบสีน้ำเงิน สามารถลบเครื่องหมายคอมเมนต์ 3 บรรทัดล่างออกเพื่อให้มีพื้นวงกลมสีขาวรองรับครับ */
+  /* background: #FFFFFF; */
+  /* padding: 3px; */
+  /* border-radius: 50%; */
+}
+
+@media (max-width: 600px) {
+  .topbar-logo {
+    height: 32px;
+    max-width: 38px;
+  }
+}
