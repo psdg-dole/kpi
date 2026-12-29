@@ -142,6 +142,7 @@ const AlertsUI = {
 
     root.innerHTML = htmlParts.join('');
     this.renderAdminSubTabs();
+    this.renderPsdgAnnouncementsTab();
     this.maybeShowUrgentPopup(activeList);
   },
 
@@ -293,13 +294,8 @@ const AlertsUI = {
     this.switchAdminSubTab('ANN');
   },
 
-  renderAdminAnnouncementsPane() {
-    const pane = document.getElementById('al-admin-pane-ann');
-    if (!pane) return;
-
-    const cfg = App.state.config || {};
-    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
-    const isClosed = this.isSystemClosed();
+  /* กล่องตารางประกาศประชาสัมพันธ์ (ใช้ร่วมกันทั้ง ADMIN และ PSDG) */
+  buildAnnouncementsCardHtml() {
     const list = this.getAnnouncements();
     const levelMap = {
       INFO: '<span class="al-lvl al-lvl-info">ทั่วไป (ฟ้า)</span>',
@@ -340,6 +336,49 @@ const AlertsUI = {
       </tr>
     `;
 
+    return `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <div style="font-weight:700; color:var(--navy); font-size:15px;">📢 รายการประกาศประชาสัมพันธ์ (${list.length} เรื่อง)</div>
+            <small style="color:var(--muted);">สามารถเพิ่มประกาศเตรียมไว้ล่วงหน้าได้ ระบบจะเปิดแสดงและซ่อนอัตโนมัติตามช่วงวันที่</small>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="AlertsUI.openAnnFormModal()">+ เพิ่มประกาศใหม่</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="al-table">
+            <thead>
+              <tr>
+                <th>หัวข้อและรายละเอียดประกาศ</th>
+                <th>ระดับ</th>
+                <th>ช่วงเวลาแสดงผล</th>
+                <th>สถานะ</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  },
+
+  /* หน้าจัดการประกาศเฉพาะสำหรับเจ้าหน้าที่ กพร. (PSDG) — ไม่เห็นปุ่มตั้งค่าระบบและ Danger Zone */
+  renderPsdgAnnouncementsTab() {
+    const el = document.getElementById('tab-announcements');
+    if (!el || el.classList.contains('hidden')) return;
+    const role = (App.state.user || {}).role;
+    if (!['PSDG', 'ADMIN'].includes(role)) return;
+    el.innerHTML = this.buildAnnouncementsCardHtml();
+  },
+
+  renderAdminAnnouncementsPane() {
+    const pane = document.getElementById('al-admin-pane-ann');
+    if (!pane) return;
+
+    const cfg = App.state.config || {};
+    const dlStr = this.parseLocalDateStr(cfg.deadline_date);
+    const isClosed = this.isSystemClosed();
     const activeFy = Number(cfg.active_fiscal_year || App.state.fiscalYear || 2569);
     const activeRr = String(cfg.active_report_round || App.state.reportRound || '9M').trim().toUpperCase();
 
@@ -365,7 +404,6 @@ const AlertsUI = {
       <!-- กล่องที่ 1: ควบคุมการเปิด-ปิดระบบ (แมนนวล + ปิดอัตโนมัติตามวันกำหนด) -->
       <div class="card" style="margin-bottom:16px; border-left:4px solid ${isClosed ? '#DC2626' : '#16A34A'};">
         <div class="al-sys-grid">
-          <!-- ฝั่งซ้าย: สวิตช์เปิด-ปิดแมนนวล -->
           <div>
             <div style="font-weight:700; color:var(--navy); font-size:15px; margin-bottom:6px;">
               สถานะระบบรับรายงาน:
@@ -383,7 +421,6 @@ const AlertsUI = {
               : `<button type="button" class="btn btn-danger btn-sm" onclick="AlertsUI.toggleSystemStatus('CLOSED')">🔒 ปิดระบบรับรายงานทันที (แมนนวล)</button>`}
           </div>
 
-          <!-- ฝั่งขวา: ตั้งวันปิดระบบอัตโนมัติ -->
           <div class="al-sys-divider">
             <div style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px;">⏳ ตั้งวันปิดรับรายงานอัตโนมัติ</div>
             <div style="font-size:12.5px; color:var(--muted); margin-bottom:8px;">
@@ -399,29 +436,7 @@ const AlertsUI = {
       </div>
 
       <!-- กล่องที่ 2: ตารางรายการประกาศทั้งหมด -->
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <div>
-            <div style="font-weight:700; color:var(--navy); font-size:15px;">📢 รายการประกาศประชาสัมพันธ์ (${list.length} เรื่อง)</div>
-            <small style="color:var(--muted);">สามารถเพิ่มประกาศเตรียมไว้ล่วงหน้าได้ ระบบจะเปิดแสดงและซ่อนอัตโนมัติตามช่วงวันที่</small>
-          </div>
-          <button type="button" class="btn btn-primary" onclick="AlertsUI.openAnnFormModal()">+ เพิ่มประกาศใหม่</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table class="al-table">
-            <thead>
-              <tr>
-                <th>หัวข้อและรายละเอียดประกาศ</th>
-                <th>ระดับ</th>
-                <th>ช่วงเวลาแสดงผล</th>
-                <th>สถานะ</th>
-                <th>จัดการ</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      </div>
+      ${this.buildAnnouncementsCardHtml()}
 
       <!-- กล่องที่ 3: Danger Zone สำหรับล้างข้อมูลทดสอบ -->
       <div class="card al-danger-card">
