@@ -483,7 +483,7 @@ const App = {
                 <td>${k.kpi_name}</td>
                 <td>${k.kpi_type === 'MONITOR' ? 'ติดตามผล' : k.weight + '%'}</td>
                 <td>${k.t1_basic} / ${k.t2_standard} / ${k.t3_high}</td>
-                <td>${k.reporter_scope}</td>
+                <td>${this.formatScopeThai(k.reporter_scope)}</td>
                 <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'เปิด' : 'ปิด'}</span></td>
                 <td style="white-space:nowrap;">
                   <div style="display:flex; gap:4px;">
@@ -756,6 +756,30 @@ const App = {
     setTimeout(() => t.classList.add('hidden'), 4000);
   },
 
+  /* พจนานุกรมแปลรหัสระดับหน่วยงานเป็นภาษาไทย (หลังบ้านยังเก็บรหัสอังกฤษเหมือนเดิม) */
+  getOrgLevelLabel(level) {
+    const map = {
+      CENTRAL: 'ส่วนกลาง',
+      REGION: 'ภาค',
+      PROVINCE: 'จังหวัด',
+      DISTRICT: 'อำเภอ',
+      OPDC: 'กพร. (ส่วนกลาง)'
+    };
+    const key = String(level || '').trim().toUpperCase();
+    return map[key] || (key || '-');
+  },
+
+  /* แปลรายการผู้รายงานหลายระดับ เช่น "PROVINCE,REGION,CENTRAL" → "จังหวัด, ภาค, ส่วนกลาง" */
+  formatScopeThai(scopeStr) {
+    if (!scopeStr) return '-';
+    return String(scopeStr)
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(s => this.getOrgLevelLabel(s))
+      .join(', ');
+  },
+
   /* ==================== 5. หน้าอัปเดตข้อมูลหน่วยงาน (ผอ. & จนท.รายงาน) ==================== */
   renderOrgProfileTab() {
     const el = document.getElementById('tab-org-profile');
@@ -769,7 +793,7 @@ const App = {
         <h3 style="margin-top:0; color:var(--navy);">🏢 ข้อมูลผู้รับผิดชอบหน่วยงาน</h3>
         <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:14px;">
           <div><strong>หน่วยงาน:</strong> ${esc(u.org_name || '-')}</div>
-          <div style="color:var(--muted); margin-top:2px;">รหัสหน่วยงาน: <strong>${esc(u.org_id || '-')}</strong> | ระดับ: <strong>${esc(u.org_level || '-')}</strong></div>
+          <div style="color:var(--muted); margin-top:2px;">รหัสหน่วยงาน: <strong>${esc(u.org_id || '-')}</strong> | ระดับ: <strong>${esc(this.getOrgLevelLabel(u.org_level))}</strong></div>
         </div>
         <form id="org-contacts-form" novalidate>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
