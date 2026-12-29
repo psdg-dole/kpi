@@ -259,3 +259,6 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
 .db-kpi-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
 .db-bar-track { width: 100%; height: 8px; background: #E2E8F0; border-radius: 99px; overflow: hidden; }
 .db-bar-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+
+/* Danger Zone Card */
+.al-danger-card { margin-top: 16px; background: #FEF2F2; border: 1px solid #FCA5A5; border-left: 4px solid #DC2626; }
