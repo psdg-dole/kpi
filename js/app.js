@@ -98,6 +98,7 @@ const App = {
       tabs.push({ id: 'tab-risk', icon: '⚠️', label: 'ความเสี่ยง (ส่วนที่ 4)' });
     }
     tabs.push({ id: 'tab-org-profile', icon: '🏢', label: 'ข้อมูลหน่วยงาน' });
+    if (role === 'PSDG') tabs.push({ id: 'tab-announcements', icon: '📢', label: 'จัดการประกาศ' });
     if (role === 'ADMIN') tabs.push({ id: 'tab-admin', icon: '⚙️', label: 'จัดการระบบ (Admin)' });
 
     const nav = document.getElementById('nav-tabs');
