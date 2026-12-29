@@ -35,9 +35,12 @@
   <!-- 2. หน้าจอหลักหลังเข้าสู่ระบบ (Main App Shell) -->
   <section id="view-app" class="hidden">
     <header class="topbar">
-      <div class="topbar-brand">
-        <h2 id="hdr-org-name">กรมส่งเสริมการเรียนรู้</h2>
-        <small id="hdr-round-info">ปีงบประมาณ 2569 | รอบ 9 เดือน</small>
+      <div class="topbar-left">
+        <button type="button" class="sidebar-toggle-btn" onclick="App.toggleSidebar()" aria-label="เปิดเมนู">☰</button>
+        <div class="topbar-brand">
+          <h2 id="hdr-org-name">กรมส่งเสริมการเรียนรู้</h2>
+          <small id="hdr-round-info">ปีงบประมาณ 2569 | รอบ 9 เดือน</small>
+        </div>
       </div>
       <div class="topbar-user">
         <span id="hdr-user-badge" class="badge badge-amber"></span>
@@ -48,11 +51,22 @@
       </div>
     </header>
 
-    <nav id="nav-tabs" class="nav-tabs"></nav>
+    <div class="app-layout">
+      <!-- แถบเมนูด้านซ้าย (Sidebar) -->
+      <aside id="app-sidebar" class="app-sidebar">
+        <div class="sidebar-head">
+          <span>เมนูระบบรายงานผล</span>
+          <button type="button" class="sidebar-close-btn" onclick="App.toggleSidebar(false)">×</button>
+        </div>
+        <nav id="nav-tabs" class="sidebar-nav"></nav>
+      </aside>
+      <div id="sidebar-backdrop" class="sidebar-backdrop hidden" onclick="App.toggleSidebar(false)"></div>
 
-    <main class="container">
-      <!-- แท็บ 1: รายงานผลตัวชี้วัด (เจ้าหน้าที่ MAKER) -->
-      <div id="tab-report" class="tab-panel hidden"></div>
+      <!-- พื้นที่ทำงานหลักด้านขวา -->
+      <main class="container app-main">
+        <div id="alerts-banner-root" style="margin:0 auto 12px auto;"></div>
+        <!-- แท็บ 1: รายงานผลตัวชี้วัด (เจ้าหน้าที่ MAKER) -->
+        <div id="tab-report" class="tab-panel hidden"></div>
 
       <!-- แท็บ 2: รอเห็นชอบ / ตรวจรับรอง (ผอ. CHECKER / REVIEWER / ADMIN) -->
       <div id="tab-approve" class="tab-panel hidden"></div>
@@ -65,7 +79,8 @@
       <div id="tab-rollup" class="tab-panel hidden"></div>
       <div id="tab-risk" class="tab-panel hidden"></div>
       <div id="tab-org-profile" class="tab-panel hidden"></div>
-    </main>
+      </main>
+    </div>
   </section>
 
   <!-- Modal กลาง (ใช้ร่วมกันทั้งกรอกรายงาน และเพิ่ม/แก้ KPI) -->
