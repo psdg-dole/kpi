@@ -72,7 +72,7 @@ const App = {
       MAKER: 'เจ้าหน้าที่รายงานผล',
       CHECKER: 'ผอ./หัวหน้าหน่วยงาน',
       REVIEWER: 'หน่วยกำกับติดตาม',
-      OPDC: 'เจ้าหน้าที่ กพร.',
+      PSDG: 'เจ้าหน้าที่ กพร.',
       ADMIN: 'ผู้ดูแลระบบ (Admin)',
       EXECUTIVE: 'ผู้บริหาร'
     };
@@ -85,10 +85,10 @@ const App = {
   buildNavTabs(role) {
     const tabs = [];
     if (role === 'MAKER') tabs.push({ id: 'tab-report', icon: '📝', label: 'รายงานผลตัวชี้วัด' });
-    if (['CHECKER', 'REVIEWER', 'OPDC', 'ADMIN'].includes(role)) {
+    if (['CHECKER', 'REVIEWER', 'PSDG', 'ADMIN'].includes(role)) {
       tabs.push({ id: 'tab-approve', icon: '✅', label: role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ' : 'ตรวจรับรองรายงาน' });
     }
-    if (['EXECUTIVE', 'ADMIN', 'OPDC', 'CHECKER', 'MAKER'].includes(role)) {
+    if (['EXECUTIVE', 'ADMIN', 'PSDG', 'CHECKER', 'MAKER'].includes(role)) {
       tabs.push({ id: 'tab-dashboard', icon: '📊', label: 'ภาพรวม Dashboard' });
     }
     if (this.state.user.org_level === 'PROVINCE') {
@@ -108,7 +108,7 @@ const App = {
       </button>
     `).join('');
 
-    if (role === 'OPDC') {
+    if (role === 'PSDG') {
       navHtml += `
         <hr style="border:none; border-top:1px solid #E2E8F0; margin:8px 4px;" />
         <button type="button" class="nav-tab" onclick="App.toggleSidebar(false); App.openResetPinModal(false)">
@@ -655,7 +655,7 @@ const App = {
             <option value="MAKER">เจ้าหน้าที่รายงานผล (MAKER → รหัสเริ่มต้น 111111)</option>
             <option value="CHECKER">ผอ./หัวหน้าหน่วยงาน (CHECKER → รหัสเริ่มต้น 222222)</option>
             ${isProvinceMode ? '' : '<option value="REVIEWER">หน่วยกำกับติดตาม (REVIEWER)</option>'}
-            ${isProvinceMode ? '' : '<option value="OPDC">เจ้าหน้าที่ กพร. (OPDC)</option>'}
+            ${isProvinceMode ? '' : '<option value="PSDG">เจ้าหน้าที่ กพร. (OPDC)</option>'}
             ${isProvinceMode ? '' : '<option value="EXECUTIVE">ผู้บริหาร (EXECUTIVE)</option>'}
           </select>
         </div>
