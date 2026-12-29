@@ -248,11 +248,15 @@ const AlertsUI = {
       subtabs.id = 'al-admin-subtabs';
       subtabs.className = 'al-subtabs';
 
+      const paneSys = document.createElement('div');
+      paneSys.id = 'al-admin-pane-sys';
+
       const paneAnn = document.createElement('div');
       paneAnn.id = 'al-admin-pane-ann';
 
       adminTab.appendChild(subtabs);
       adminTab.appendChild(paneKpi);
+      adminTab.appendChild(paneSys);
       adminTab.appendChild(paneAnn);
     }
 
@@ -262,10 +266,13 @@ const AlertsUI = {
 
     document.getElementById('al-admin-subtabs').innerHTML = `
       <button type="button" class="al-subtab-btn ${this._adminSubTab === 'KPI' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('KPI')">
-        ⚙️ ตัวชี้วัดและระบบ
+        📋 จัดการตัวชี้วัด
+      </button>
+      <button type="button" class="al-subtab-btn ${this._adminSubTab === 'SYS' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('SYS')">
+        ⚙️ ตั้งค่าระบบ${closedTag}
       </button>
       <button type="button" class="al-subtab-btn ${this._adminSubTab === 'ANN' ? 'active' : ''}" onclick="AlertsUI.switchAdminSubTab('ANN')">
-        📢 ประกาศและเปิด-ปิดระบบ${closedTag}
+        📢 ประกาศประชาสัมพันธ์
         <span class="al-subtab-count">${activeCount}/${totalCount}</span>
       </button>
       <button type="button" class="al-subtab-btn" onclick="App.openResetPinModal()">
@@ -274,14 +281,17 @@ const AlertsUI = {
     `;
 
     const paneKpi = document.getElementById('al-admin-pane-kpi');
+    const paneSys = document.getElementById('al-admin-pane-sys');
     const paneAnn = document.getElementById('al-admin-pane-ann');
-    if (this._adminSubTab === 'ANN') {
-      paneKpi.classList.add('hidden');
-      paneAnn.classList.remove('hidden');
+
+    paneKpi.classList.toggle('hidden', this._adminSubTab !== 'KPI');
+    paneSys.classList.toggle('hidden', this._adminSubTab !== 'SYS');
+    paneAnn.classList.toggle('hidden', this._adminSubTab !== 'ANN');
+
+    if (this._adminSubTab === 'SYS') {
+      this.renderAdminSystemPane();
+    } else if (this._adminSubTab === 'ANN') {
       this.renderAdminAnnouncementsPane();
-    } else {
-      paneKpi.classList.remove('hidden');
-      paneAnn.classList.add('hidden');
     }
   },
 
@@ -372,8 +382,9 @@ const AlertsUI = {
     el.innerHTML = this.buildAnnouncementsCardHtml();
   },
 
-  renderAdminAnnouncementsPane() {
-    const pane = document.getElementById('al-admin-pane-ann');
+  /* แท็บย่อย: ตั้งค่าระบบ (ปี/รอบรายงาน + เปิด-ปิดระบบ + วันปิดอัตโนมัติ + Danger Zone) */
+  renderAdminSystemPane() {
+    const pane = document.getElementById('al-admin-pane-sys');
     if (!pane) return;
 
     const cfg = App.state.config || {};
@@ -383,7 +394,7 @@ const AlertsUI = {
     const activeRr = String(cfg.active_report_round || App.state.reportRound || '9M').trim().toUpperCase();
 
     pane.innerHTML = `
-      <!-- กล่องที่ 0: ตั้งค่าปีงบประมาณและรอบการรายงาน -->
+      <!-- กล่องที่ 1: ตั้งค่าปีงบประมาณและรอบการรายงาน -->
       <div class="card" style="margin-bottom:16px; border-left:4px solid var(--navy);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
@@ -401,7 +412,7 @@ const AlertsUI = {
         </div>
       </div>
 
-      <!-- กล่องที่ 1: ควบคุมการเปิด-ปิดระบบ (แมนนวล + ปิดอัตโนมัติตามวันกำหนด) -->
+      <!-- กล่องที่ 2: ควบคุมการเปิด-ปิดระบบ (แมนนวล + ปิดอัตโนมัติตามวันกำหนด) -->
       <div class="card" style="margin-bottom:16px; border-left:4px solid ${isClosed ? '#DC2626' : '#16A34A'};">
         <div class="al-sys-grid">
           <div>
@@ -435,9 +446,6 @@ const AlertsUI = {
         </div>
       </div>
 
-      <!-- กล่องที่ 2: ตารางรายการประกาศทั้งหมด -->
-      ${this.buildAnnouncementsCardHtml()}
-
       <!-- กล่องที่ 3: Danger Zone สำหรับล้างข้อมูลทดสอบ -->
       <div class="card al-danger-card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -452,6 +460,13 @@ const AlertsUI = {
         </div>
       </div>
     `;
+  },
+
+  /* แท็บย่อย: ประกาศประชาสัมพันธ์อย่างเดียว */
+  renderAdminAnnouncementsPane() {
+    const pane = document.getElementById('al-admin-pane-ann');
+    if (!pane) return;
+    pane.innerHTML = this.buildAnnouncementsCardHtml();
   },
 
   async saveRoundConfig() {
@@ -472,7 +487,7 @@ const AlertsUI = {
     App.setLoading(false);
     if (res.ok) {
       App.toast(`✅ เปลี่ยนเป็นปีงบประมาณ ${fy} (${label}) เรียบร้อยแล้ว`);
-      this._adminSubTab = 'ANN';
+      this._adminSubTab = 'SYS';
       App.loadInitData();
     } else {
       App.toast('❌ ' + res.error);
@@ -492,7 +507,7 @@ const AlertsUI = {
     App.setLoading(false);
     if (res.ok) {
       App.toast(isOpening ? '🔓 เปิดระบบรับรายงานเรียบร้อยแล้วครับ' : '🔒 ปิดระบบรับรายงานเรียบร้อยแล้วครับ');
-      this._adminSubTab = 'ANN';
+      this._adminSubTab = 'SYS';
       App.loadInitData();
     } else {
       App.toast('❌ ' + res.error);
@@ -531,7 +546,7 @@ const AlertsUI = {
     App.setLoading(false);
     if (res.ok) {
       App.toast('✅ ล้างวันปิดระบบเรียบร้อยแล้ว');
-      this._adminSubTab = 'ANN';
+      this._adminSubTab = 'SYS';
       App.loadInitData();
     } else {
       App.toast('❌ ' + res.error);
