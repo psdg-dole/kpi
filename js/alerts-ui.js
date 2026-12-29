@@ -422,6 +422,20 @@ const AlertsUI = {
           </table>
         </div>
       </div>
+
+      <!-- กล่องที่ 3: Danger Zone สำหรับล้างข้อมูลทดสอบ -->
+      <div class="card al-danger-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="font-weight:700; color:#991B1B; font-size:15px;">⚠️ Danger Zone — ล้างข้อมูลทดสอบระบบ</div>
+            <div style="font-size:12.5px; color:#7F1D1D; margin-top:2px;">
+              ใช้สำหรับล้างข้อมูลรายงานผล ความเสี่ยง คิวงาน และ Dashboard หลังทดสอบระบบเสร็จสิ้น
+              (ไม่กระทบรายชื่อหน่วยงาน, บัญชีผู้ใช้/PIN, ตัวชี้วัด และตั้งค่าระบบ)
+            </div>
+          </div>
+          <button type="button" class="btn btn-danger" onclick="AlertsUI.openDangerClearModal()">🗑️ ล้างข้อมูลทดสอบ...</button>
+        </div>
+      </div>
     `;
   },
 
@@ -507,6 +521,80 @@ const AlertsUI = {
     } else {
       App.toast('❌ ' + res.error);
     }
+  },
+
+  openDangerClearModal() {
+    const fy = Number(App.state.fiscalYear || 2569);
+    const html = `
+      <form id="al-danger-form" novalidate autocomplete="off">
+        <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:8px; padding:12px; color:#991B1B; font-size:13px; margin-bottom:14px;">
+          <strong>คำเตือน:</strong> ข้อมูลที่ถูกล้างจะไม่สามารถกู้คืนจากหน้าเว็บได้ (แนะนำให้ใช้เฉพาะตอนเคลียร์ข้อมูลทดสอบก่อนเปิดใช้งานจริง)<br/>
+          <span style="color:#166534;">✅ ปลอดภัย: รายชื่อหน่วยงาน, บัญชีผู้ใช้/PIN, ตัวชี้วัด และประกาศ จะไม่ถูกลบ</span>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700;">1. ขอบเขตข้อมูลที่ต้องการล้าง</label>
+          <select id="dz-scope" class="input-control">
+            <option value="YEAR">ล้างเฉพาะปีงบประมาณปัจจุบัน (พ.ศ. ${fy})</option>
+            <option value="ALL">ล้างข้อมูลทดสอบทั้งหมดทุกปีงบประมาณ</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700;">2. เลือกรายการชีตที่ต้องการล้าง</label>
+          <div style="display:flex; flex-direction:column; gap:6px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px; font-size:13.5px;">
+            <label style="cursor:pointer;"><input type="checkbox" id="dz-sub" checked /> รายงานผลตัวชี้วัด, ความเสี่ยง และ Dashboard (<code>5_Submissions</code>, <code>6_Risk_Reports</code>, <code>7_Summary_Dashboard</code>)</label>
+            <label style="cursor:pointer;"><input type="checkbox" id="dz-queue" checked /> คิวงานรอประมวลผลและคิวเก่า (<code>4_Queue_Inbox</code>, <code>4_Queue_Archive</code>)</label>
+            <label style="cursor:pointer;"><input type="checkbox" id="dz-logs" /> ประวัติการใช้งานทั้งหมด (<code>8_Audit_Logs</code>)</label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#991B1B;">3. พิมพ์คำว่า <code>RESET</code> (ตัวพิมพ์ใหญ่) เพื่อยืนยัน</label>
+          <input id="dz-confirm" type="text" class="input-control" placeholder="พิมพ์คำว่า RESET ที่นี่" autocomplete="off" />
+        </div>
+
+        <button type="submit" class="btn btn-danger btn-full">🗑️ ยืนยันล้างข้อมูลทดสอบเดี๋ยวนี้</button>
+      </form>
+    `;
+
+    App.openModal('⚠️ Danger Zone — ล้างข้อมูลทดสอบระบบ', html);
+
+    document.getElementById('al-danger-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const confirmText = document.getElementById('dz-confirm').value.trim().toUpperCase();
+      const clearSubmissions = document.getElementById('dz-sub').checked;
+      const clearQueue = document.getElementById('dz-queue').checked;
+      const clearLogs = document.getElementById('dz-logs').checked;
+      const scope = document.getElementById('dz-scope').value;
+
+      if (!clearSubmissions && !clearQueue && !clearLogs) {
+        return App.toast('⚠️ กรุณาติ๊กเลือกรายการที่ต้องการล้างอย่างน้อย 1 ข้อครับ');
+      }
+      if (confirmText !== 'RESET') {
+        return App.toast('⚠️ กรุณาพิมพ์คำว่า RESET ให้ถูกต้องเพื่อยืนยันครับ');
+      }
+
+      App.setLoading(true, 'กำลังล้างข้อมูลทดสอบระบบ...');
+      const res = await ApiClient.request('adminDangerClearData', {
+        confirm_text: confirmText,
+        scope,
+        fiscal_year: fy,
+        clear_submissions: clearSubmissions,
+        clear_queue: clearQueue,
+        clear_logs: clearLogs
+      });
+      App.setLoading(false);
+
+      if (res.ok) {
+        App.closeModal();
+        App.toast('✅ ' + res.message);
+        this._adminSubTab = 'ANN';
+        App.loadInitData();
+      } else {
+        App.toast('❌ ' + res.error);
+      }
+    });
   },
 
   openAnnFormModal(editId = '') {
