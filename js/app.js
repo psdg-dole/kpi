@@ -83,26 +83,29 @@ const App = {
 
   buildNavTabs(role) {
     const tabs = [];
-    if (role === 'MAKER') tabs.push({ id: 'tab-report', label: 'รายงานผลตัวชี้วัด' });
+    if (role === 'MAKER') tabs.push({ id: 'tab-report', icon: '📝', label: 'รายงานผลตัวชี้วัด' });
     if (['CHECKER', 'REVIEWER', 'ADMIN'].includes(role)) {
-      tabs.push({ id: 'tab-approve', label: role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ' : 'ตรวจรับรองรายงาน' });
+      tabs.push({ id: 'tab-approve', icon: '✅', label: role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ' : 'ตรวจรับรองรายงาน' });
     }
     if (['EXECUTIVE', 'ADMIN', 'CHECKER', 'MAKER'].includes(role)) {
-      tabs.push({ id: 'tab-dashboard', label: 'ภาพรวม Dashboard' });
+      tabs.push({ id: 'tab-dashboard', icon: '📊', label: 'ภาพรวม Dashboard' });
     }
     if (this.state.user.org_level === 'PROVINCE') {
-      tabs.push({ id: 'tab-rollup', label: 'รวมยอดระดับอำเภอ' });
+      tabs.push({ id: 'tab-rollup', icon: '🗂️', label: 'รวมยอดระดับอำเภอ' });
     }
     if (['MAKER', 'CHECKER'].includes(role)) {
-      tabs.push({ id: 'tab-risk', label: 'ความเสี่ยง (ส่วนที่ 4)' });
+      tabs.push({ id: 'tab-risk', icon: '⚠️', label: 'ความเสี่ยง (ส่วนที่ 4)' });
     }
-    tabs.push({ id: 'tab-org-profile', label: 'ข้อมูลหน่วยงาน' });
-    if (role === 'ADMIN') tabs.push({ id: 'tab-admin', label: 'จัดการระบบ (Admin)' });
+    tabs.push({ id: 'tab-org-profile', icon: '🏢', label: 'ข้อมูลหน่วยงาน' });
+    if (role === 'ADMIN') tabs.push({ id: 'tab-admin', icon: '⚙️', label: 'จัดการระบบ (Admin)' });
 
     const nav = document.getElementById('nav-tabs');
-    nav.innerHTML = tabs.map((t, i) =>
-      `<button class="nav-tab ${i === 0 ? 'active' : ''}" data-tab="${t.id}" onclick="App.switchTab('${t.id}')">${t.label}</button>`
-    ).join('');
+    nav.innerHTML = tabs.map((t, i) => `
+      <button type="button" class="nav-tab ${i === 0 ? 'active' : ''}" data-tab="${t.id}" onclick="App.switchTab('${t.id}')">
+        <span class="nav-ico">${t.icon}</span>
+        <span>${t.label}</span>
+      </button>
+    `).join('');
 
     if (tabs.length) this.switchTab(tabs[0].id);
   },
@@ -111,7 +114,17 @@ const App = {
     this.state.activeTab = tabId;
     document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== tabId));
+    this.toggleSidebar(false);
     this.renderActiveTab();
+  },
+
+  toggleSidebar(forceState) {
+    const sb = document.getElementById('app-sidebar');
+    const bd = document.getElementById('sidebar-backdrop');
+    if (!sb || !bd) return;
+    const shouldOpen = typeof forceState === 'boolean' ? forceState : !sb.classList.contains('open');
+    sb.classList.toggle('open', shouldOpen);
+    bd.classList.toggle('hidden', !shouldOpen);
   },
 
   async loadInitData() {
