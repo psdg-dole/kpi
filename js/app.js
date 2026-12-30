@@ -406,8 +406,12 @@ const App = {
   renderApproveTab() {
     const el = document.getElementById('tab-approve');
     const role = this.state.user.role;
+    const myOrgId = String(this.state.user.org_id || '').trim();
     const targetStatus = role === 'CHECKER' ? 'WAIT_HEAD' : (role === 'REVIEWER' ? 'WAIT_REVIEWER' : 'WAIT_OPDC');
-    const list = this.state.submissions.filter(s => s.status === targetStatus);
+    const list = this.state.submissions.filter(s =>
+      s.status === targetStatus &&
+      (role !== 'CHECKER' || String(s.org_id || '').trim() === myOrgId)
+    );
     const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
     if (!list.length) {
@@ -615,7 +619,14 @@ const App = {
     }
 
     const st = KpiEngine.getStatusBadge(sub.status);
-    const canDecide = ['WAIT_HEAD', 'WAIT_REVIEWER', 'WAIT_OPDC'].includes(sub.status);
+    const myRole = (this.state.user || {}).role;
+    const myOrgId = String((this.state.user || {}).org_id || '').trim();
+    const myOrgLevel = String((this.state.user || {}).org_level || '').trim().toUpperCase();
+    const canDecide =
+      (sub.status === 'WAIT_HEAD' && myRole === 'CHECKER' && String(sub.org_id || '').trim() === myOrgId) ||
+      (sub.status === 'WAIT_PROVINCE' && myOrgLevel === 'PROVINCE') ||
+      (sub.status === 'WAIT_REVIEWER' && (myRole === 'REVIEWER' || (this.state.reviewerKpis || []).some(k => String(k.kpi_id) === String(sub.kpi_id)))) ||
+      (sub.status === 'WAIT_OPDC' && ['ADMIN', 'PSDG'].includes(myRole));
 
     const html = `
       <div style="font-size:14px;">
