@@ -422,3 +422,4 @@ th { background: #F8FAFC; color: #334155; font-weight: 700; white-space: nowrap;
   animation: qSpin 0.9s linear infinite;
 }
 @keyframes qSpin { to { transform: rotate(360deg); } }
+
