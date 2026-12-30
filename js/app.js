@@ -214,7 +214,7 @@ const App = {
   /* ==================== 1. หน้าจอรายงานผล (MAKER) ==================== */
   renderReportTab() {
     const el = document.getElementById('tab-report');
-    const myOrgId = this.state.user.org_id;
+    const myOrgId = String(this.state.user.org_id || '').trim();
 
     if (!this.state.kpis.length) {
       el.innerHTML = '<div class="kpi-card">ไม่พบตัวชี้วัดที่เปิดให้หน่วยงานระดับนี้รายงาน</div>';
@@ -222,9 +222,10 @@ const App = {
     }
 
     const cards = this.state.kpis.map(kpi => {
-      const sub = this.state.submissions.find(s => s.org_id === myOrgId && s.kpi_id === kpi.kpi_id);
+      const sub = this.state.submissions.find(s => String(s.org_id || '').trim() === myOrgId && s.kpi_id === kpi.kpi_id);
       const st = KpiEngine.getStatusBadge(sub ? sub.status : '');
-      const locked = sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status);
+      const isPending = this.isKpiPending(kpi.kpi_id);
+      const locked = isPending || (sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status));
 
       return `
         <div class="kpi-card">
@@ -244,8 +245,8 @@ const App = {
             ${sub && sub.reviewer_remark ? `<div style="font-size:13px; color:var(--red); margin-bottom:8px;">หมายเหตุส่งกลับ: ${sub.reviewer_remark}</div>` : ''}
           </div>
           <button class="btn ${locked ? 'btn-outline' : 'btn-primary'} btn-full" ${isPending ? 'disabled' : `onclick="App.openReportModal('${kpi.kpi_id}')"`}>
-          ${isPending ? '⏳ กำลังบันทึกเข้าฐานข้อมูล (ไม่เกิน 1 นาที)...' : (locked ? 'ดูรายละเอียดที่ส่งแล้ว' : (sub ? 'แก้ไข / ส่งรายงาน' : 'บันทึกรายงานผล'))}
-        </button>
+            ${isPending ? '⏳ กำลังบันทึกเข้าฐานข้อมูล (ไม่เกิน 1 นาที)...' : (locked ? 'ดูรายละเอียดที่ส่งแล้ว' : (sub ? 'แก้ไข / ส่งรายงาน' : 'บันทึกรายงานผล'))}
+          </button>
         </div>
       `;
     }).join('');
