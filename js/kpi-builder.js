@@ -42,6 +42,21 @@ const KpiBuilder = {
     const scopes = String(k.reporter_scope || 'PROVINCE,REGION,CENTRAL')
       .split(',').map(s => s.trim().toUpperCase());
 
+    const allOrgs = App.state.childOrgs || App.state.child_orgs || [];
+    const centralOrgs = allOrgs
+      .filter(o => String(o.org_level || '').trim().toUpperCase() === 'CENTRAL')
+      .sort((a, b) => String(a.org_name || '').localeCompare(String(b.org_name || ''), 'th'));
+    const curRev = String(k.reviewer_unit_code || '').trim();
+    const hasCurInCentral = !curRev || centralOrgs.some(o => String(o.org_id || '').trim() === curRev);
+    const revOptionsHtml = `
+      <option value="">-- ไม่มีหน่วยกำกับฯ (ส่งตรง กพร.) --</option>
+      ${!hasCurInCentral ? `<option value="${this.esc(curRev)}" selected>${this.esc(curRev)} (รหัสเดิม)</option>` : ''}
+      ${centralOrgs.map(o => {
+        const oid = String(o.org_id || '').trim();
+        return `<option value="${this.esc(oid)}" ${curRev === oid ? 'selected' : ''}>${this.esc(o.org_name)} (${this.esc(oid)})</option>`;
+      }).join('')}
+    `;
+
     const html = `
       <form id="kb-form" class="kb-wrap">
         <!-- กล่อง AI สร้างโครงสร้างอัตโนมัติ -->
@@ -129,8 +144,10 @@ const KpiBuilder = {
           </div>
           <div class="kb-grid-2">
             <div class="form-group">
-              <label>รหัสหน่วยกำกับฯ (ถ้ามี เช่น REV_FIN)</label>
-              <input id="kb-rev" class="input-control" value="${this.esc(k.reviewer_unit_code || '')}" placeholder="เว้นว่างหากส่งตรง กพร." />
+              <label>หน่วยงานกำกับติดตาม (Reviewer)</label>
+              <select id="kb-rev" class="input-control">
+                ${revOptionsHtml}
+              </select>
             </div>
             <div class="form-group">
               <label>รูปแบบการรวมยอดจากอำเภอ</label>
