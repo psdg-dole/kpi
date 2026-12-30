@@ -86,7 +86,7 @@ const App = {
     this.buildNavTabs(u.role);
   },
 
-  buildNavTabs(role, keepActive = false) {
+  buildNavTabs(role, keepActive = false, skipRender = false) {
     const tabs = [];
     if (role === 'MAKER') tabs.push({ id: 'tab-report', icon: '📝', label: 'รายงานผลตัวชี้วัด' });
     if (['CHECKER', 'REVIEWER', 'PSDG', 'ADMIN'].includes(role)) {
@@ -147,7 +147,7 @@ const App = {
     }
     nav.innerHTML = navHtml;
 
-    if (targetTab) this.switchTab(targetTab);
+    if (targetTab && !skipRender) this.switchTab(targetTab);
   },
 
   switchTab(tabId) {
@@ -167,12 +167,15 @@ const App = {
     bd.classList.toggle('hidden', !shouldOpen);
   },
 
-  async loadInitData() {
-    this.setLoading(true, 'กำลังโหลดข้อมูลตัวชี้วัด...');
+  async loadInitData(silent = false) {
+    if (!silent) this.setLoading(true, 'กำลังโหลดข้อมูลตัวชี้วัด...');
     const res = await ApiClient.request('getInitData', {});
-    this.setLoading(false);
+    if (!silent) this.setLoading(false);
 
-    if (!res.ok) return this.toast(res.error || 'โหลดข้อมูลไม่สำเร็จ');
+    if (!res.ok) {
+      if (!silent) this.toast(res.error || 'โหลดข้อมูลไม่สำเร็จ');
+      return;
+    }
 
     this.state.config = res.config || {};
     this.state.fiscalYear = res.fiscal_year;
@@ -190,7 +193,17 @@ const App = {
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
     this.state.orgContacts = res.org_contacts || {};
     this.state.mustChangePin = Boolean(res.must_change_pin);
-    document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
+    document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} \vert{}${roundText}`;
+
+    if (silent) {
+      // โหมดอัปเดตเงียบ: อัปเดตตัวเลขที่เมนูซ้ายและวาดการ์ดฉากหลัง โดยไม่รบกวนหน้ากรอกข้อมูลหน่วยงานหรือ Pop-up ที่เปิดอยู่
+      this.buildNavTabs(this.state.user.role, true, true);
+      if (this.state.activeTab !== 'tab-org-profile') {
+        this.renderActiveTab();
+      }
+      return;
+    }
+
     this.buildNavTabs(this.state.user.role, true);
     if (window.AlertsUI) AlertsUI.renderAll();
     this.refreshQueueStatus(true);
@@ -1180,11 +1193,12 @@ const App = {
     if (stillPending) this.startQueuePolling();
     else this.stopQueuePolling();
 
-    this.buildNavTabs(this.state.user.role, true);
+    this.buildNavTabs(this.state.user.role, true, true);
+    if (this.state.activeTab === 'tab-queue') this.renderQueueTab();
 
     if (newlyDone > 0) {
-      this.toast(`✅ ประมวลผลข้อมูลสำเร็จ ${newlyDone} รายการ (อัปเดตหน้าจอให้อัตโนมัติแล้ว)`);
-      this.loadInitData();
+      this.toast(`✅ ประมวลผลข้อมูลสำเร็จ ${newlyDone} รายการ`);
+      this.loadInitData(true);
     } else if (newlyErr > 0) {
       this.toast(`❌ มีรายการประมวลผลไม่สำเร็จ ${newlyErr} รายการ กรุณาดูรายละเอียดที่ "สถานะการส่งข้อมูล"`);
     }
