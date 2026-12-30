@@ -408,6 +408,7 @@ const App = {
     const role = this.state.user.role;
     const targetStatus = role === 'CHECKER' ? 'WAIT_HEAD' : (role === 'REVIEWER' ? 'WAIT_REVIEWER' : 'WAIT_OPDC');
     const list = this.state.submissions.filter(s => s.status === targetStatus);
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
     if (!list.length) {
       el.innerHTML = '<div class="kpi-card" style="text-align:center; padding:40px;">ไม่มีรายการค้างรอตรวจสอบในขณะนี้ครับ</div>';
@@ -416,21 +417,30 @@ const App = {
 
     el.innerHTML = `<div class="grid-cards">${list.map(sub => {
       const kpi = this.state.kpis.find(k => k.kpi_id === sub.kpi_id) || {};
+      const orgObj = (this.state.childOrgs || []).find(o => String(o.org_id || '').trim() === String(sub.org_id || '').trim());
+      const orgName = sub.org_name || (orgObj && orgObj.org_name) || (String(sub.org_id).trim() === String(this.state.user.org_id).trim() ? this.state.user.org_name : sub.org_id);
       return `
         <div class="kpi-card">
-          <div>
-            <div class="kpi-meta"><strong>${sub.kpi_id} | ${sub.org_id}</strong><span class="badge badge-amber">รอพิจารณา</span></div>
-            <h3>${kpi.kpi_name || sub.kpi_id}</h3>
-            <div style="font-size:13px; color:var(--muted);">ผู้รายงาน: ${sub.maker_name || '-'}</div>
-            <div class="score-box">
-              <div><small>ผลดำเนินงาน</small><div style="font-weight:700; font-size:18px;">${sub.result_value} ${kpi.unit_label || ''}</div></div>
-              <div style="text-align:right;"><small>คะแนนถ่วงน้ำหนัก</small><div style="font-weight:700; font-size:18px; color:var(--navy);">${sub.weighted_score}</div></div>
+          <div style="cursor:pointer;" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')" title="คลิกเพื่อดูข้อมูลดิบที่กรอก">
+            <div class="kpi-meta">
+              <strong>${esc(sub.kpi_id)} | ${esc(this.getOrgLevelLabel(sub.org_level))}</strong>
+              <span class="badge badge-amber">รอพิจารณา</span>
             </div>
-            ${sub.evidence_url ? `<a href="${sub.evidence_url}" target="_blank" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
+            <h3 style="margin-bottom:4px;">${esc(orgName)}</h3>
+            <div style="font-size:12.5px; color:var(--muted); margin-bottom:4px;">${esc(kpi.kpi_name || sub.kpi_id)}</div>
+            <div style="font-size:13px; color:var(--muted);">ผู้รายงาน: ${esc(sub.maker_name || '-')}</div>
+            <div class="score-box">
+              <div><small>ผลดำเนินงาน</small><div style="font-weight:700; font-size:18px;">${esc(sub.result_value)} ${esc(kpi.unit_label || '')}</div></div>
+              <div style="text-align:right;"><small>คะแนนถ่วงน้ำหนัก</small><div style="font-weight:700; font-size:18px; color:var(--navy);">${esc(sub.weighted_score)}</div></div>
+            </div>
+            <div style="font-size:12.5px; color:var(--navy); font-weight:600; text-align:center; background:#F1F5F9; border-radius:6px; padding:6px; margin-bottom:10px;">
+              🔍 คลิกที่การ์ดเพื่อตรวจสอบข้อมูลดิบที่กรอก
+            </div>
+            ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" onclick="event.stopPropagation()" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${sub.sub_id}', 'REJECT')">ส่งกลับแก้ไข</button>
-            <button class="btn btn-success btn-full" onclick="App.decideSubmission('${sub.sub_id}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
+            <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
+            <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
           </div>
         </div>
       `;
@@ -481,7 +491,7 @@ const App = {
       const levelThai = this.getOrgLevelLabel(sub.org_level);
       return `
         <div class="kpi-card">
-          <div>
+          <div style="cursor:pointer;" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')" title="คลิกเพื่อดูข้อมูลดิบที่กรอก">
             <div class="kpi-meta">
               <strong>${esc(sub.kpi_id)} | ${esc(levelThai)}</strong>
               <span class="badge badge-amber">รอหน่วยกำกับฯ ตรวจ</span>
@@ -497,7 +507,10 @@ const App = {
               <div><small>ผลดำเนินงาน</small><div style="font-weight:700; font-size:18px;">${esc(sub.result_value)} ${esc(kpi.unit_label || '')}</div></div>
               <div style="text-align:right;"><small>คะแนนถ่วงน้ำหนัก</small><div style="font-weight:700; font-size:18px; color:var(--navy);">${esc(sub.weighted_score)}</div></div>
             </div>
-            ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
+            <div style="font-size:12.5px; color:var(--navy); font-weight:600; text-align:center; background:#F1F5F9; border-radius:6px; padding:6px; margin-bottom:10px;">
+              🔍 คลิกที่การ์ดเพื่อตรวจสอบข้อมูลดิบที่กรอก
+            </div>
+            ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" onclick="event.stopPropagation()" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
           </div>
           <div style="display:flex; gap:8px;">
             <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
@@ -508,6 +521,188 @@ const App = {
     }).join('');
 
     el.innerHTML = headerHtml + `<div class="grid-cards">${cardsHtml}</div>`;
+  },
+
+  /* ==================== Pop-up แสดงข้อมูลดิบที่กรอก + สูตรคำนวณสำหรับผู้ตรวจ ==================== */
+  openSubmissionDetailModal(subId) {
+    const sub = (this.state.submissions || []).find(s => s.sub_id === subId)
+      || (this.state.reviewerSubmissions || []).find(s => s.sub_id === subId);
+    if (!sub) return this.toast('ไม่พบรายละเอียดรายการนี้');
+
+    const kpiPool = [
+      ...(this.state.kpis || []),
+      ...(this.state.reviewerKpis || []),
+      ...(this.state.allKpis || [])
+    ];
+    const kpi = kpiPool.find(k => String(k.kpi_id) === String(sub.kpi_id)) || {};
+    const orgObj = (this.state.childOrgs || []).find(o => String(o.org_id || '').trim() === String(sub.org_id || '').trim());
+    const orgName = sub.org_name || (orgObj && orgObj.org_name) || (String(sub.org_id).trim() === String(this.state.user.org_id).trim() ? this.state.user.org_name : sub.org_id);
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    let inputs = {};
+    try {
+      inputs = typeof sub.inputs_json === 'string' ? JSON.parse(sub.inputs_json || '{}') : (sub.inputs_json || {});
+    } catch { inputs = {}; }
+
+    let fields = [];
+    try {
+      fields = typeof kpi.input_config_json === 'string' ? JSON.parse(kpi.input_config_json || '[]') : (kpi.input_config_json || []);
+    } catch { fields = []; }
+
+    const milestoneMap = {
+      '1': 'ระดับ 1: ศึกษาแนวทาง/หลักเกณฑ์',
+      '2': 'ระดับ 2: วางแผนการดำเนินงาน',
+      '3': 'ระดับ 3: ดำเนินงานตามแผน',
+      '4': 'ระดับ 4: สรุปผลการดำเนินงาน',
+      '5': 'ระดับ 5: เข้ารับการประเมิน'
+    };
+
+    const usedKeys = new Set();
+    const inputRows = [];
+
+    fields.forEach(f => {
+      if (f.round === '12M' && String(sub.report_round || this.state.reportRound) === '9M') return;
+      usedKeys.add(f.key);
+      const rawVal = inputs[f.key];
+      let displayVal = '-';
+      if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
+        if (f.type === 'milestone_5') {
+          displayVal = milestoneMap[String(rawVal)] || `ระดับ ${rawVal}`;
+        } else if (f.type === 'select' && Array.isArray(f.options)) {
+          const opt = f.options.find(o => String(o.value) === String(rawVal));
+          displayVal = opt ? opt.label : String(rawVal);
+        } else if (f.type === 'number' && !isNaN(Number(rawVal))) {
+          displayVal = Number(rawVal).toLocaleString('th-TH', { maximumFractionDigits: 4 });
+        } else {
+          displayVal = String(rawVal);
+        }
+      }
+      inputRows.push(`
+        <tr>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0;">
+            <div style="font-weight:600; color:#1E293B;">${esc(f.label || f.key)}</div>
+            <div style="font-size:11.5px; color:var(--muted); font-family:monospace;">ตัวแปร: ${esc(f.key)}</div>
+          </td>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; text-align:right; font-weight:700; color:var(--navy); white-space:nowrap;">
+            ${esc(displayVal).replace(/\n/g, '<br>')}
+          </td>
+        </tr>
+      `);
+    });
+
+    // กรณีมีตัวแปรเพิ่มเติมที่ไม่ได้อยู่ในโครงสร้างฟอร์มหลัก
+    Object.keys(inputs).forEach(k => {
+      if (usedKeys.has(k)) return;
+      const v = inputs[k];
+      const disp = (v !== '' && !isNaN(Number(v))) ? Number(v).toLocaleString('th-TH', { maximumFractionDigits: 4 }) : String(v ?? '-');
+      inputRows.push(`
+        <tr>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; font-family:monospace;">${esc(k)}</td>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; text-align:right; font-weight:700; color:var(--navy);">${esc(disp)}</td>
+        </tr>
+      `);
+    });
+
+    // แสดงสูตรคำนวณพร้อมแทนค่าตัวเลขจริงให้ผู้ตรวจเช็กได้ทันที
+    const formula = String(sub.report_round || this.state.reportRound) === '12M' ? (kpi.formula_12m || kpi.formula_9m || '') : (kpi.formula_9m || '');
+    let formulaSubstituted = formula;
+    if (formula) {
+      Object.keys(inputs).sort((a, b) => b.length - a.length).forEach(k => {
+        const num = Number(inputs[k]);
+        const rep = isNaN(num) ? '0' : num.toLocaleString('th-TH', { maximumFractionDigits: 4 });
+        formulaSubstituted = formulaSubstituted.replace(new RegExp('\\b' + k + '\\b', 'g'), rep);
+      });
+    }
+
+    const st = KpiEngine.getStatusBadge(sub.status);
+    const canDecide = ['WAIT_HEAD', 'WAIT_REVIEWER', 'WAIT_OPDC'].includes(sub.status);
+
+    const html = `
+      <div style="font-size:14px;">
+        <!-- หัวข้อมูลหน่วยงานและตัวชี้วัด -->
+        <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700; font-size:15.5px; color:var(--navy);">${esc(orgName)}</div>
+              <div style="font-size:12.5px; color:var(--muted);">รหัส: ${esc(sub.org_id)} | ระดับ: ${esc(this.getOrgLevelLabel(sub.org_level))}</div>
+            </div>
+            <span class="badge ${st.cls}">${st.text}</span>
+          </div>
+          <hr style="border:none; border-top:1px solid #E2E8F0; margin:10px 0;" />
+          <div style="font-weight:600; color:#1E293B;">${esc(sub.kpi_id)}: ${esc(kpi.kpi_name || sub.kpi_id)}</div>
+          <div style="font-size:12.5px; color:var(--muted); margin-top:2px;">
+            เกณฑ์: ขั้นต้น ${esc(kpi.t1_basic ?? '-')} | มาตรฐาน ${esc(kpi.t2_standard ?? '-')} | สูง ${esc(kpi.t3_high ?? '-')} (${esc(kpi.unit_label || '')})
+          </div>
+        </div>
+
+        <!-- ตารางข้อมูลดิบที่กรอกเข้ามา -->
+        <div style="font-weight:700; color:var(--navy); margin-bottom:6px;">📋 ข้อมูลดิบที่หน่วยงานกรอกเข้ามา</div>
+        <div style="border:1px solid #E2E8F0; border-radius:8px; overflow:hidden; margin-bottom:14px;">
+          <table style="width:100%; border-collapse:collapse; font-size:13.5px;">
+            <thead>
+              <tr style="background:#F1F5F9;">
+                <th style="padding:8px 10px; text-align:left; color:#475569;">รายการข้อมูลที่กรอก</th>
+                <th style="padding:8px 10px; text-align:right; color:#475569;">ค่าที่รายงาน</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${inputRows.length ? inputRows.join('') : '<tr><td colspan="2" style="padding:14px; text-align:center; color:var(--muted);">ไม่พบรายละเอียดข้อมูลดิบ</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- สูตรคำนวณและผลลัพธ์ -->
+        <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+          ${formula ? `
+            <div style="font-size:12.5px; color:#1E40AF; margin-bottom:6px;">
+              <strong>สูตรคำนวณ:</strong> <code>${esc(formula)}</code><br/>
+              <strong>แทนค่าจริง:</strong> <code>${esc(formulaSubstituted)}</code>
+            </div>
+          ` : ''}
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; text-align:center; background:#FFFFFF; border-radius:8px; padding:10px;">
+            <div>
+              <small style="color:var(--muted);">ผลคำนวณ</small>
+              <div style="font-weight:700; font-size:17px; color:var(--navy);">${esc(sub.result_value)} ${esc(kpi.unit_label || '')}</div>
+            </div>
+            <div>
+              <small style="color:var(--muted);">คะแนนดิบ</small>
+              <div style="font-weight:700; font-size:17px; color:#1E293B;">${esc(sub.raw_score ?? '-')}</div>
+            </div>
+            <div>
+              <small style="color:var(--muted);">คะแนนถ่วงน้ำหนัก</small>
+              <div style="font-weight:700; font-size:17px; color:#166534;">${esc(sub.weighted_score)}</div>
+            </div>
+          </div>
+          ${sub.achievement_level ? `<div style="text-align:center; font-size:12.5px; color:#1E40AF; font-weight:600; margin-top:6px;">ระดับผลสัมฤทธิ์: ${esc(sub.achievement_level)}</div>` : ''}
+        </div>
+
+        <!-- หลักฐานและประวัติการส่ง -->
+        <div style="font-size:12.5px; color:#475569; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px 12px; margin-bottom:14px; line-height:1.6;">
+          <div><strong>ผู้รายงาน:</strong> ${esc(sub.maker_name || '-')} ${sub.maker_time ? `(${esc(sub.maker_time)})` : ''}</div>
+          ${sub.checker_name ? `<div><strong>ผอ.เห็นชอบ:</strong> ${esc(sub.checker_name)} ${sub.checker_time ? `(${esc(sub.checker_time)})` : ''}</div>` : ''}
+          ${sub.reviewer_name ? `<div><strong>หน่วยกำกับฯ ตรวจ:</strong> ${esc(sub.reviewer_name)} ${sub.reviewer_time ? `(${esc(sub.reviewer_time)})` : ''}</div>` : ''}
+          ${sub.reviewer_remark ? `<div style="color:#DC2626;"><strong>หมายเหตุล่าสุด:</strong> ${esc(sub.reviewer_remark)}</div>` : ''}
+          <div style="margin-top:6px;">
+            <strong>หลักฐานอ้างอิง:</strong>
+            ${sub.evidence_url
+              ? `<a href="${esc(sub.evidence_url)}" target="_blank" style="color:var(--navy); font-weight:600;">📎 ${esc(sub.evidence_file_name || 'เปิดดูไฟล์/ลิงก์หลักฐาน')}</a>`
+              : '<span style="color:var(--muted);">ไม่ได้แนบหลักฐาน</span>'}
+          </div>
+        </div>
+
+        <!-- ปุ่มพิจารณาจากใน Pop-up ได้เลย -->
+        ${canDecide ? `
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-danger btn-full" onclick="App.closeModal(); App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
+            <button type="button" class="btn btn-success btn-full" onclick="App.closeModal(); App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
+          </div>
+        ` : `<button type="button" class="btn btn-outline btn-full" onclick="App.closeModal()">ปิดหน้าต่าง</button>`}
+      </div>
+    `;
+
+    this.openModal(`รายละเอียดข้อมูลรายงานผล: ${sub.kpi_id}`, html);
+    const modalBox = document.querySelector('#modal-root > div');
+    if (modalBox) modalBox.classList.add('kb-modal-wide');
   },
   
   async decideSubmission(subId, decision) {
