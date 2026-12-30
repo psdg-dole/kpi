@@ -14,7 +14,9 @@ const App = {
     reviewerSubmissions: [],
     childOrgs: [],
     dashboard: [],
-    activeTab: ''
+    activeTab: '',
+    queueItems: [],
+    _queueTimer: null
   },
 
   init() {
@@ -110,6 +112,14 @@ const App = {
     if (['MAKER', 'CHECKER'].includes(role)) {
       tabs.push({ id: 'tab-risk', icon: '⚠️', label: 'ความเสี่ยง (ส่วนที่ 4)' });
     }
+    if (role !== 'EXECUTIVE') {
+      const pendingQ = (this.state.queueItems || []).filter(q => q.status === 'PENDING').length;
+      tabs.push({
+        id: 'tab-queue',
+        icon: pendingQ > 0 ? '⏳' : '⚡',
+        label: pendingQ > 0 ? `สถานะการส่งข้อมูล (${pendingQ})` : 'สถานะการส่งข้อมูล'
+      });
+    }
     tabs.push({ id: 'tab-org-profile', icon: '🏢', label: 'ข้อมูลหน่วยงาน' });
     if (role === 'PSDG') tabs.push({ id: 'tab-announcements', icon: '📢', label: 'จัดการประกาศ' });
     if (role === 'ADMIN') tabs.push({ id: 'tab-admin', icon: '⚙️', label: 'จัดการระบบ (Admin)' });
@@ -183,6 +193,7 @@ const App = {
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
     this.buildNavTabs(this.state.user.role, true);
     if (window.AlertsUI) AlertsUI.renderAll();
+    this.refreshQueueStatus(true);
     if (res.must_change_pin) {
       this.openChangePinModal(true);
     }
@@ -197,6 +208,7 @@ const App = {
     if (this.state.activeTab === 'tab-rollup') Phase4.renderProvinceRollupTab();
     if (this.state.activeTab === 'tab-risk') Phase4.renderRiskTab();
     if (this.state.activeTab === 'tab-org-profile') this.renderOrgProfileTab();
+    if (this.state.activeTab === 'tab-queue') this.renderQueueTab();
   },
 
   /* ==================== 1. หน้าจอรายงานผล (MAKER) ==================== */
@@ -219,7 +231,7 @@ const App = {
           <div>
             <div class="kpi-meta">
               <strong>${kpi.kpi_id} (${kpi.kpi_type === 'MONITOR' ? 'ติดตามผล' : 'น้ำหนัก ' + kpi.weight + '%'})</strong>
-              <span class="badge ${st.cls}">${st.text}</span>
+              <span class="badge ${isPending ? 'badge-amber' : st.cls}">${isPending ? '⏳ กำลังประมวลผลในคิว...' : st.text}</span>
             </div>
             <h3>${kpi.kpi_name}</h3>
             <div style="font-size:13px; color:var(--muted);">
@@ -231,9 +243,9 @@ const App = {
             </div>
             ${sub && sub.reviewer_remark ? `<div style="font-size:13px; color:var(--red); margin-bottom:8px;">หมายเหตุส่งกลับ: ${sub.reviewer_remark}</div>` : ''}
           </div>
-          <button class="btn ${locked ? 'btn-outline' : 'btn-primary'} btn-full" onclick="App.openReportModal('${kpi.kpi_id}')">
-            ${locked ? 'ดูรายละเอียดที่ส่งแล้ว' : (sub ? 'แก้ไข / ส่งรายงาน' : 'บันทึกรายงานผล')}
-          </button>
+          <button class="btn ${locked ? 'btn-outline' : 'btn-primary'} btn-full" ${isPending ? 'disabled' : `onclick="App.openReportModal('${kpi.kpi_id}')"`}>
+          ${isPending ? '⏳ กำลังบันทึกเข้าฐานข้อมูล (ไม่เกิน 1 นาที)...' : (locked ? 'ดูรายละเอียดที่ส่งแล้ว' : (sub ? 'แก้ไข / ส่งรายงาน' : 'บันทึกรายงานผล'))}
+        </button>
         </div>
       `;
     }).join('');
@@ -246,7 +258,8 @@ const App = {
     const sub = this.state.submissions.find(s => s.org_id === this.state.user.org_id && s.kpi_id === kpiId);
     const prevInputs = sub && sub.inputs_json ? JSON.parse(sub.inputs_json) : {};
     const fields = JSON.parse(kpi.input_config_json || '[]');
-    const locked = sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status);
+    const isPending = this.isKpiPending(kpi.kpi_id);
+    const locked = isPending || (sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status));
 
     const fieldsHtml = fields.map(f => {
       if (f.round === '12M' && this.state.reportRound === '9M') return '';
