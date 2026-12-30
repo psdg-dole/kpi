@@ -409,7 +409,13 @@ const App = {
 
     if (res.ok) {
       this.closeModal();
-      this.toast(`✅ ${res.message} (เลขคิว: ${res.queue_id})`);
+      this.trackQueuedAction({
+        queue_id: res.queue_id,
+        action_type: 'SUBMIT_KPI',
+        kpi_id: kpiId,
+        label: (isDraft ? 'บันทึกร่างตัวชี้วัด ' : 'ส่งรายงานผลตัวชี้วัด ') + kpiId
+      });
+      this.toast('⏳ รับข้อมูลเข้าคิวแล้ว (กำลังบันทึกอัตโนมัติ ดูความคืบหน้าได้ที่ "สถานะการส่งข้อมูล")');
     } else {
       this.toast('❌ ' + (res.error || 'ส่งข้อมูลไม่สำเร็จ'));
     }
@@ -455,10 +461,12 @@ const App = {
             </div>
             ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" onclick="event.stopPropagation()" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
-            <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
-          </div>
+          ${this.isSubPending(sub.sub_id)
+            ? `<div class="q-pending-pill">⏳ ส่งคำสั่งเข้าคิวแล้ว กำลังประมวลผลอัตโนมัติ...</div>`
+            : `<div style="display:flex; gap:8px;">
+                <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
+                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
+              </div>`}
         </div>
       `;
     }).join('')}</div>`;
@@ -529,10 +537,12 @@ const App = {
             </div>
             ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" onclick="event.stopPropagation()" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
-            <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">รับรองส่งต่อ กพร.</button>
-          </div>
+          ${this.isSubPending(sub.sub_id)
+            ? `<div class="q-pending-pill">⏳ ส่งคำสั่งเข้าคิวแล้ว กำลังประมวลผลอัตโนมัติ...</div>`
+            : `<div style="display:flex; gap:8px;">
+                <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
+                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">รับรองส่งต่อ กพร.</button>
+              </div>`}
         </div>
       `;
     }).join('');
@@ -742,8 +752,18 @@ const App = {
     this.setLoading(true, 'กำลังบันทึกผลการพิจารณาเข้าคิว...');
     const res = await ApiClient.request('updateStatus', { sub_id: subId, decision, remark: remark.trim() });
     this.setLoading(false);
-    if (res.ok) this.toast('✅ บันทึกผลการพิจารณาเข้าคิวเรียบร้อย (อัปเดตภายใน 1 นาที)');
-    else this.toast('❌ ' + res.error);
+    if (res.ok) {
+      this.trackQueuedAction({
+        queue_id: res.queue_id,
+        action_type: 'UPDATE_STATUS',
+        sub_id: subId,
+        decision,
+        label: (decision === 'APPROVE' ? 'เห็นชอบ / อนุมัติ ' : 'ส่งกลับแก้ไข ') + subId
+      });
+      this.toast('⏳ ส่งผลการพิจารณาเข้าคิวแล้ว ระบบจะอัปเดตหน้าจอให้อัตโนมัติครับ');
+    } else {
+      this.toast('❌ ' + res.error);
+    }
   },
 
   /* ==================== 3. หน้าจอ Dashboard ผู้บริหาร ==================== */
@@ -1089,6 +1109,149 @@ const App = {
       .filter(Boolean)
       .map(s => this.getOrgLevelLabel(s))
       .join(', ');
+  },
+
+  /* ==================== 4.5 ระบบติดตามสถานะคิวส่งข้อมูล (GitHub Actions Style) ==================== */
+  isKpiPending(kpiId) {
+    return (this.state.queueItems || []).some(
+      q => q.status === 'PENDING' && q.action_type === 'SUBMIT_KPI' && String(q.kpi_id) === String(kpiId)
+    );
+  },
+
+  isSubPending(subId) {
+    return (this.state.queueItems || []).some(
+      q => q.status === 'PENDING' && q.action_type === 'UPDATE_STATUS' && String(q.sub_id) === String(subId)
+    );
+  },
+
+  trackQueuedAction(item) {
+    const newItem = {
+      queue_id: item.queue_id || ('Q_LOCAL_' + Date.now()),
+      created_at: 'เมื่อสักครู่',
+      action_type: item.action_type || '',
+      status: 'PENDING',
+      processed_at: '',
+      error_message: '',
+      kpi_id: item.kpi_id || '',
+      sub_id: item.sub_id || '',
+      decision: item.decision || '',
+      label: item.label || 'ส่งข้อมูลเข้าคิว'
+    };
+    this.state.queueItems = [newItem, ...(this.state.queueItems || []).filter(q => q.queue_id !== newItem.queue_id)];
+    this.buildNavTabs(this.state.user.role, true);
+    this.startQueuePolling();
+  },
+
+  startQueuePolling() {
+    if (this.state._queueTimer) return;
+    this.state._queueTimer = setInterval(() => this.refreshQueueStatus(true), 15000);
+  },
+
+  stopQueuePolling() {
+    if (this.state._queueTimer) {
+      clearInterval(this.state._queueTimer);
+      this.state._queueTimer = null;
+    }
+  },
+
+  async refreshQueueStatus(silent = false) {
+    if (!sessionStorage.getItem('dole_kpi_token')) return this.stopQueuePolling();
+    if (!silent) this.setLoading(true, 'กำลังตรวจสอบสถานะคิว...');
+    const res = await ApiClient.request('getMyQueueStatus', {});
+    if (!silent) this.setLoading(false);
+    if (!res.ok) return;
+
+    const prevPendingIds = new Set(
+      (this.state.queueItems || []).filter(q => q.status === 'PENDING').map(q => q.queue_id)
+    );
+    const serverItems = res.items || [];
+    this.state.queueItems = serverItems;
+
+    let newlyDone = 0;
+    let newlyErr = 0;
+    serverItems.forEach(item => {
+      if (!prevPendingIds.has(item.queue_id)) return;
+      if (item.status === 'DONE') newlyDone++;
+      if (item.status === 'ERROR') newlyErr++;
+    });
+
+    const stillPending = serverItems.some(q => q.status === 'PENDING');
+    if (stillPending) this.startQueuePolling();
+    else this.stopQueuePolling();
+
+    this.buildNavTabs(this.state.user.role, true);
+
+    if (newlyDone > 0) {
+      this.toast(`✅ ประมวลผลข้อมูลสำเร็จ ${newlyDone} รายการ (อัปเดตหน้าจอให้อัตโนมัติแล้ว)`);
+      this.loadInitData();
+    } else if (newlyErr > 0) {
+      this.toast(`❌ มีรายการประมวลผลไม่สำเร็จ ${newlyErr} รายการ กรุณาดูรายละเอียดที่ "สถานะการส่งข้อมูล"`);
+    }
+  },
+
+  renderQueueTab() {
+    const el = document.getElementById('tab-queue');
+    if (!el) return;
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const items = this.state.queueItems || [];
+    const nPending = items.filter(x => x.status === 'PENDING').length;
+    const nDone = items.filter(x => x.status === 'DONE').length;
+    const nErr = items.filter(x => x.status === 'ERROR').length;
+    const isAdmin = (this.state.user || {}).role === 'ADMIN';
+
+    const listHtml = items.length ? items.map(q => {
+      const stIcon = q.status === 'DONE'
+        ? '<span class="q-ico q-ico-done">✓</span>'
+        : (q.status === 'ERROR'
+          ? '<span class="q-ico q-ico-err">✕</span>'
+          : '<span class="q-ico q-ico-pend"></span>');
+      const stBadge = q.status === 'DONE'
+        ? '<span class="badge badge-green">บันทึกสำเร็จ</span>'
+        : (q.status === 'ERROR'
+          ? '<span class="badge badge-red">ไม่สำเร็จ</span>'
+          : '<span class="badge badge-amber">กำลังประมวลผล...</span>');
+      return `
+        <div class="q-row">
+          <div class="q-row-left">
+            ${stIcon}
+            <div>
+              <div style="font-weight:700; color:var(--navy);">${esc(q.label)}</div>
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                เลขคิว: <code>${esc(q.queue_id)}</code> | ส่งเมื่อ: ${esc(q.created_at || '-')}
+                ${q.processed_at ? ` | เสร็จเมื่อ: ${esc(q.processed_at)}` : ''}
+              </div>
+              ${q.error_message ? `<div style="font-size:12.5px; color:#DC2626; background:#FEF2F2; border:1px solid #FECACA; border-radius:6px; padding:6px 8px; margin-top:6px;">สาเหตุ: ${esc(q.error_message)}</div>` : ''}
+            </div>
+          </div>
+          <div style="flex-shrink:0;">${stBadge}</div>
+        </div>
+      `;
+    }).join('') : `
+      <div style="text-align:center; padding:36px; color:var(--muted);">
+        ยังไม่มีประวัติการส่งข้อมูลในรอบนี้ครับ เมื่อกดบันทึกหรืออนุมัติรายการ สถานะจะมาแสดงที่นี่ทันที
+      </div>
+    `;
+
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0 0 4px 0; color:var(--navy);">⚡ สถานะการส่งและประมวลผลข้อมูล</h3>
+            <small style="color:var(--muted);">ระบบจะตรวจสอบสถานะให้อัตโนมัติทุก 15 วินาทีเมื่อมีคิวค้าง และรีเฟรชหน้าจอให้ทันทีเมื่อเสร็จ</small>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="App.refreshQueueStatus(false)">🔄 เช็กสถานะเดี๋ยวนี้</button>
+            ${isAdmin && nPending > 0 ? `<button type="button" class="btn btn-primary btn-sm" onclick="App.forceQueue()">⚡ ประมวลผลคิวทันที</button>` : ''}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <span class="badge badge-amber">⏳ กำลังประมวลผล: ${nPending}</span>
+          <span class="badge badge-green">✅ สำเร็จแล้ว: ${nDone}</span>
+          ${nErr > 0 ? `<span class="badge badge-red">❌ ไม่สำเร็จ: ${nErr}</span>` : ''}
+        </div>
+        <div class="q-list">${listHtml}</div>
+      </div>
+    `;
   },
 
   /* ==================== 5. หน้าอัปเดตข้อมูลหน่วยงาน (ผอ. & จนท.รายงาน) ==================== */
