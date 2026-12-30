@@ -50,10 +50,11 @@ const Phase4 = {
             <td style="white-space:nowrap;">
               <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
                 ${sub ? `<button class="btn btn-outline btn-sm" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')">🔍 ดูข้อมูล</button>` : '-'}
-                ${canReview ? `
-                  <button class="btn btn-success btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">ผ่าน</button>
-                  <button class="btn btn-danger btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งแก้</button>
-                ` : ''}
+                ${canReview ? (App.isSubPending(sub.sub_id)
+                  ? '<span class="badge badge-amber">⏳ กำลังประมวลผล...</span>'
+                  : `<button class="btn btn-success btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">ผ่าน</button>
+                     <button class="btn btn-danger btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งแก้</button>`
+                ) : ''}
               </div>
             </td>
           </tr>
@@ -206,6 +207,13 @@ const Phase4 = {
       App.setLoading(false);
       if (res.ok) {
         App.closeModal();
+        const rkKpi = document.getElementById('rk-kpi').value;
+        App.trackQueuedAction({
+          queue_id: res.queue_id,
+          action_type: 'SAVE_RISK',
+          kpi_id: rkKpi,
+          label: 'บันทึกความเสี่ยงตัวชี้วัด ' + rkKpi
+        });
         App.toast('✅ บันทึกความเสี่ยงเข้าคิวเรียบร้อยแล้ว (อัปเดตภายใน 1 นาที)');
       } else App.toast('❌ ' + res.error);
     });
