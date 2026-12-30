@@ -10,6 +10,8 @@ const App = {
     allKpis: [],
     adminFilterYear: null,
     submissions: [],
+    reviewerKpis: [],
+    reviewerSubmissions: [],
     childOrgs: [],
     dashboard: [],
     activeTab: ''
@@ -82,12 +84,23 @@ const App = {
     this.buildNavTabs(u.role);
   },
 
-  buildNavTabs(role) {
+  buildNavTabs(role, keepActive = false) {
     const tabs = [];
     if (role === 'MAKER') tabs.push({ id: 'tab-report', icon: '📝', label: 'รายงานผลตัวชี้วัด' });
     if (['CHECKER', 'REVIEWER', 'PSDG', 'ADMIN'].includes(role)) {
       tabs.push({ id: 'tab-approve', icon: '✅', label: role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ' : 'ตรวจรับรองรายงาน' });
     }
+
+    // Auto-Reviewer: เปิดแท็บตรวจรับรองอัตโนมัติให้ทั้ง MAKER และ CHECKER ของหน่วยงานที่ถูกกำหนดเป็นหน่วยกำกับฯ
+    if (['MAKER', 'CHECKER'].includes(role) && (this.state.reviewerKpis || []).length > 0) {
+      const pendingRevCount = (this.state.reviewerSubmissions || []).filter(s => s.status === 'WAIT_REVIEWER').length;
+      tabs.push({
+        id: 'tab-reviewer',
+        icon: '🛡️',
+        label: pendingRevCount > 0 ? `ตรวจรับรอง (หน่วยกำกับฯ) (${pendingRevCount})` : 'ตรวจรับรอง (หน่วยกำกับฯ)'
+      });
+    }
+
     if (['EXECUTIVE', 'ADMIN', 'PSDG', 'CHECKER', 'MAKER'].includes(role)) {
       tabs.push({ id: 'tab-dashboard', icon: '📊', label: 'ภาพรวม Dashboard' });
     }
@@ -101,9 +114,13 @@ const App = {
     if (role === 'PSDG') tabs.push({ id: 'tab-announcements', icon: '📢', label: 'จัดการประกาศ' });
     if (role === 'ADMIN') tabs.push({ id: 'tab-admin', icon: '⚙️', label: 'จัดการระบบ (Admin)' });
 
+    const targetTab = (keepActive && tabs.some(t => t.id === this.state.activeTab))
+      ? this.state.activeTab
+      : (tabs.length ? tabs[0].id : '');
+
     const nav = document.getElementById('nav-tabs');
-    let navHtml = tabs.map((t, i) => `
-      <button type="button" class="nav-tab ${i === 0 ? 'active' : ''}" data-tab="${t.id}" onclick="App.switchTab('${t.id}')">
+    let navHtml = tabs.map(t => `
+      <button type="button" class="nav-tab ${t.id === targetTab ? 'active' : ''}" data-tab="${t.id}" onclick="App.switchTab('${t.id}')">
         <span class="nav-ico">${t.icon}</span>
         <span>${t.label}</span>
       </button>
@@ -120,7 +137,7 @@ const App = {
     }
     nav.innerHTML = navHtml;
 
-    if (tabs.length) this.switchTab(tabs[0].id);
+    if (targetTab) this.switchTab(targetTab);
   },
 
   switchTab(tabId) {
@@ -154,16 +171,17 @@ const App = {
     this.state.allKpis = res.all_kpis || [];
     if (!this.state.adminFilterYear) this.state.adminFilterYear = res.fiscal_year;
     this.state.submissions = res.submissions || [];
+    this.state.reviewerKpis = res.reviewer_kpis || [];
+    this.state.reviewerSubmissions = res.reviewer_submissions || [];
     this.state.risks = res.risks || [];
     this.state.childOrgs = res.child_orgs || [];
-    this.state.dashboard = res.dashboard || [];;
+    this.state.dashboard = res.dashboard || [];
 
     const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
-    this.state.config = res.config || {};
     this.state.orgContacts = res.org_contacts || {};
     this.state.mustChangePin = Boolean(res.must_change_pin);
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
-    this.renderActiveTab();
+    this.buildNavTabs(this.state.user.role, true);
     if (window.AlertsUI) AlertsUI.renderAll();
     if (res.must_change_pin) {
       this.openChangePinModal(true);
@@ -173,6 +191,7 @@ const App = {
   renderActiveTab() {
     if (this.state.activeTab === 'tab-report') this.renderReportTab();
     if (this.state.activeTab === 'tab-approve') this.renderApproveTab();
+    if (this.state.activeTab === 'tab-reviewer') this.renderReviewerTab();
     if (this.state.activeTab === 'tab-dashboard') this.renderDashboardTab();
     if (this.state.activeTab === 'tab-admin') this.renderAdminTab();
     if (this.state.activeTab === 'tab-rollup') Phase4.renderProvinceRollupTab();
@@ -418,6 +437,79 @@ const App = {
     }).join('')}</div>`;
   },
 
+  /* ==================== 2.5 หน้าจอตรวจรับรองสำหรับหน่วยกำกับติดตาม (Auto-Reviewer) ==================== */
+  renderReviewerTab() {
+    const el = document.getElementById('tab-reviewer');
+    if (!el) return;
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const revKpis = this.state.reviewerKpis || [];
+    const allRevSubs = this.state.reviewerSubmissions || [];
+    const pendingList = allRevSubs.filter(s => s.status === 'WAIT_REVIEWER');
+    const forwardedCount = allRevSubs.filter(s => ['WAIT_OPDC', 'CERTIFIED'].includes(s.status)).length;
+    const returnedCount = allRevSubs.filter(s => s.status === 'RETURNED_TO_UNIT').length;
+
+    const kpiBadges = revKpis.map(k =>
+      `<span class="badge badge-blue" style="margin-right:6px; margin-bottom:4px;">${esc(k.kpi_id)}: ${esc(k.kpi_name)}</span>`
+    ).join('');
+
+    const headerHtml = `
+      <div class="card" style="margin-bottom:16px; border-left:4px solid var(--navy);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="margin:0 0 6px 0; color:var(--navy);">🛡️ ตรวจรับรองรายงานในฐานะหน่วยงานกำกับติดตาม</h3>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px;">
+              <span style="color:var(--muted); margin-right:4px;">ตัวชี้วัดที่รับผิดชอบ:</span>
+              ${kpiBadges || '<span style="color:var(--muted);">-</span>'}
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:13px;">
+            <span class="badge badge-amber">รอตรวจ: ${pendingList.length}</span>
+            <span class="badge badge-green">ส่งต่อ กพร. แล้ว: ${forwardedCount}</span>
+            ${returnedCount ? `<span class="badge badge-red">ส่งกลับแก้ไข: ${returnedCount}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (!pendingList.length) {
+      el.innerHTML = headerHtml + '<div class="kpi-card" style="text-align:center; padding:40px;">ไม่มีรายการค้างรอหน่วยกำกับฯ ตรวจสอบในขณะนี้ครับ</div>';
+      return;
+    }
+
+    const cardsHtml = pendingList.map(sub => {
+      const kpi = revKpis.find(k => k.kpi_id === sub.kpi_id) || {};
+      const levelThai = this.getOrgLevelLabel(sub.org_level);
+      return `
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-meta">
+              <strong>${esc(sub.kpi_id)} | ${esc(levelThai)}</strong>
+              <span class="badge badge-amber">รอหน่วยกำกับฯ ตรวจ</span>
+            </div>
+            <h3 style="margin-bottom:4px;">${esc(sub.org_name || sub.org_id)}</h3>
+            <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;">
+              รหัส: ${esc(sub.org_id)} | ตัวชี้วัด: ${esc(kpi.kpi_name || sub.kpi_id)}
+            </div>
+            <div style="font-size:13px; color:var(--muted);">
+              ผู้รายงาน: ${esc(sub.maker_name || '-')} ${sub.checker_name ? `| ผอ.เห็นชอบ: ${esc(sub.checker_name)}` : ''}
+            </div>
+            <div class="score-box">
+              <div><small>ผลดำเนินงาน</small><div style="font-weight:700; font-size:18px;">${esc(sub.result_value)} ${esc(kpi.unit_label || '')}</div></div>
+              <div style="text-align:right;"><small>คะแนนถ่วงน้ำหนัก</small><div style="font-weight:700; font-size:18px; color:var(--navy);">${esc(sub.weighted_score)}</div></div>
+            </div>
+            ${sub.evidence_url ? `<a href="${esc(sub.evidence_url)}" target="_blank" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px; text-decoration:none;">เปิดดูหลักฐานอ้างอิง</a>` : ''}
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
+            <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">รับรองส่งต่อ กพร.</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    el.innerHTML = headerHtml + `<div class="grid-cards">${cardsHtml}</div>`;
+  },
+  
   async decideSubmission(subId, decision) {
     let remark = '';
     if (decision === 'REJECT') {
