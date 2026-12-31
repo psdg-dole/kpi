@@ -112,16 +112,18 @@ const App = {
     const tabs = [];
     if (role === 'MAKER') tabs.push({ id: 'tab-report', icon: '📝', label: 'รายงานผลตัวชี้วัด' });
     if (['CHECKER', 'REVIEWER', 'PSDG', 'ADMIN'].includes(role)) {
-      tabs.push({ id: 'tab-approve', icon: '✅', label: role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ' : 'ตรวจรับรองรายงาน' });
+      const approveTabLabel = role === 'CHECKER' ? 'รอ ผอ. เห็นชอบ'
+        : (role === 'REVIEWER' ? 'ยืนยันข้อมูล (หน่วยกำกับฯ)' : 'รอ กพร. รับรอง');
+      tabs.push({ id: 'tab-approve', icon: '✅', label: approveTabLabel });
     }
 
-    // Auto-Reviewer: เปิดแท็บตรวจรับรองอัตโนมัติให้ทั้ง MAKER และ CHECKER ของหน่วยงานที่ถูกกำหนดเป็นหน่วยกำกับฯ
+    // Auto-Reviewer: เปิดแท็บยืนยันข้อมูลอัตโนมัติให้ทั้ง MAKER และ CHECKER ของหน่วยงานที่ถูกกำหนดเป็นหน่วยกำกับฯ
     if (['MAKER', 'CHECKER'].includes(role) && (this.state.reviewerKpis || []).length > 0) {
       const pendingRevCount = (this.state.reviewerSubmissions || []).filter(s => s.status === 'WAIT_REVIEWER').length;
       tabs.push({
         id: 'tab-reviewer',
         icon: '🛡️',
-        label: pendingRevCount > 0 ? `ตรวจรับรอง (หน่วยกำกับฯ) (${pendingRevCount})` : 'ตรวจรับรอง (หน่วยกำกับฯ)'
+        label: pendingRevCount > 0 ? `ยืนยันข้อมูล (หน่วยกำกับฯ) (${pendingRevCount})` : 'ยืนยันข้อมูล (หน่วยกำกับฯ)'
       });
     }
 
@@ -556,12 +558,14 @@ const App = {
       const kpi = this.state.kpis.find(k => k.kpi_id === sub.kpi_id) || {};
       const orgObj = (this.state.childOrgs || []).find(o => String(o.org_id || '').trim() === String(sub.org_id || '').trim());
       const orgName = sub.org_name || (orgObj && orgObj.org_name) || (String(sub.org_id).trim() === String(this.state.user.org_id).trim() ? this.state.user.org_name : sub.org_id);
+      const st = KpiEngine.getStatusBadge(sub.status);
+      const act = this.getApproveActionInfo(sub.status);
       return `
         <div class="kpi-card">
           <div style="cursor:pointer;" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')" title="คลิกเพื่อดูข้อมูลดิบที่กรอก">
             <div class="kpi-meta">
               <strong>${esc(sub.kpi_id)} | ${esc(this.getOrgLevelLabel(sub.org_level))}</strong>
-              <span class="badge badge-amber">รอพิจารณา</span>
+              <span class="badge ${st.cls}">${st.text}</span>
             </div>
             <h3 style="margin-bottom:4px;">${esc(orgName)}</h3>
             <div style="font-size:12.5px; color:var(--muted); margin-bottom:4px;">${esc(kpi.kpi_name || sub.kpi_id)}</div>
@@ -579,7 +583,7 @@ const App = {
             ? `<div class="q-pending-pill">⏳ ส่งคำสั่งเข้าคิวแล้ว กำลังประมวลผลอัตโนมัติ...</div>`
             : `<div style="display:flex; gap:8px;">
                 <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
-                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
+                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">${act.btnText}</button>
               </div>`}
         </div>
       `;
@@ -605,14 +609,14 @@ const App = {
       <div class="card" style="margin-bottom:16px; border-left:4px solid var(--navy);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
-            <h3 style="margin:0 0 6px 0; color:var(--navy);">🛡️ ตรวจรับรองรายงานในฐานะหน่วยงานกำกับติดตาม</h3>
+            <h3 style="margin:0 0 6px 0; color:var(--navy);">🛡️ ยืนยันข้อมูลในฐานะหน่วยงานกำกับติดตาม</h3>
             <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px;">
               <span style="color:var(--muted); margin-right:4px;">ตัวชี้วัดที่รับผิดชอบ:</span>
               ${kpiBadges || '<span style="color:var(--muted);">-</span>'}
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:13px;">
-            <span class="badge badge-amber">รอตรวจ: ${pendingList.length}</span>
+            <span class="badge badge-amber">รอยืนยัน: ${pendingList.length}</span>
             <span class="badge badge-green">ส่งต่อ กพร. แล้ว: ${forwardedCount}</span>
             ${returnedCount ? `<span class="badge badge-red">ส่งกลับแก้ไข: ${returnedCount}</span>` : ''}
           </div>
@@ -621,7 +625,7 @@ const App = {
     `;
 
     if (!pendingList.length) {
-      el.innerHTML = headerHtml + '<div class="kpi-card" style="text-align:center; padding:40px;">ไม่มีรายการค้างรอหน่วยกำกับฯ ตรวจสอบในขณะนี้ครับ</div>';
+      el.innerHTML = headerHtml + '<div class="kpi-card" style="text-align:center; padding:40px;">ไม่มีรายการค้างรอหน่วยกำกับฯ ยืนยันในขณะนี้ครับ</div>';
       return;
     }
 
@@ -633,7 +637,7 @@ const App = {
           <div style="cursor:pointer;" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')" title="คลิกเพื่อดูข้อมูลดิบที่กรอก">
             <div class="kpi-meta">
               <strong>${esc(sub.kpi_id)} | ${esc(levelThai)}</strong>
-              <span class="badge badge-amber">รอหน่วยกำกับฯ ตรวจ</span>
+              <span class="badge badge-amber">รอหน่วยกำกับฯ ยืนยัน</span>
             </div>
             <h3 style="margin-bottom:4px;">${esc(sub.org_name || sub.org_id)}</h3>
             <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;">
@@ -655,7 +659,7 @@ const App = {
             ? `<div class="q-pending-pill">⏳ ส่งคำสั่งเข้าคิวแล้ว กำลังประมวลผลอัตโนมัติ...</div>`
             : `<div style="display:flex; gap:8px;">
                 <button class="btn btn-danger btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
-                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">รับรองส่งต่อ กพร.</button>
+                <button class="btn btn-success btn-full" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">ยืนยันข้อมูล</button>
               </div>`}
         </div>
       `;
@@ -837,7 +841,7 @@ const App = {
         <div style="font-size:12.5px; color:#475569; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px 12px; margin-bottom:14px; line-height:1.6;">
           <div><strong>ผู้รายงาน:</strong> ${esc(sub.maker_name || '-')} ${sub.maker_time ? `(${esc(sub.maker_time)})` : ''}</div>
           ${sub.checker_name ? `<div><strong>ผอ.เห็นชอบ:</strong> ${esc(sub.checker_name)} ${sub.checker_time ? `(${esc(sub.checker_time)})` : ''}</div>` : ''}
-          ${sub.reviewer_name ? `<div><strong>หน่วยกำกับฯ ตรวจ:</strong> ${esc(sub.reviewer_name)} ${sub.reviewer_time ? `(${esc(sub.reviewer_time)})` : ''}</div>` : ''}
+          ${sub.reviewer_name ? `<div><strong>หน่วยกำกับฯ ยืนยัน:</strong> ${esc(sub.reviewer_name)} ${sub.reviewer_time ? `(${esc(sub.reviewer_time)})` : ''}</div>` : ''}
           ${sub.reviewer_remark ? `<div style="color:#DC2626;"><strong>หมายเหตุล่าสุด:</strong> ${esc(sub.reviewer_remark)}</div>` : ''}
           <div style="margin-top:6px;">
             <strong>หลักฐานอ้างอิง:</strong>
@@ -851,7 +855,7 @@ const App = {
         ${canDecide ? `
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-danger btn-full" onclick="App.closeModal(); App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับแก้ไข</button>
-            <button type="button" class="btn btn-success btn-full" onclick="App.closeModal(); App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ / อนุมัติ</button>
+            <button type="button" class="btn btn-success btn-full" onclick="App.closeModal(); App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">${this.getApproveActionInfo(sub.status).btnText}</button>
           </div>
         ` : `<button type="button" class="btn btn-outline btn-full" onclick="App.closeModal()">ปิดหน้าต่าง</button>`}
       </div>
@@ -863,13 +867,17 @@ const App = {
   },
   
   async decideSubmission(subId, decision) {
+    const sub = (this.state.submissions || []).find(s => s.sub_id === subId)
+      || (this.state.reviewerSubmissions || []).find(s => s.sub_id === subId);
+    const act = this.getApproveActionInfo(sub ? sub.status : '');
+
     let remark = '';
     if (decision === 'REJECT') {
       remark = await this.promptDialog('กรุณาระบุเหตุผลที่ส่งกลับแก้ไข', 'ส่งกลับแก้ไขรายงาน', 'เช่น ข้อมูลตัวเลขไม่ตรงกับไฟล์หลักฐาน...');
       if (remark === null) return;
       if (!remark.trim()) return this.toast('⚠️ กรุณาระบุเหตุผลก่อนส่งกลับแก้ไขครับ');
     } else {
-      const ok = await this.confirmDialog('ยืนยันการเห็นชอบ / อนุมัติรายการนี้ใช่หรือไม่?', 'ยืนยันการพิจารณา');
+      const ok = await this.confirmDialog(act.confirmText, act.title);
       if (!ok) return;
     }
     this.setLoading(true, 'กำลังบันทึกผลการพิจารณาเข้าคิว...');
@@ -881,9 +889,9 @@ const App = {
         action_type: 'UPDATE_STATUS',
         sub_id: subId,
         decision,
-        label: (decision === 'APPROVE' ? 'เห็นชอบ / อนุมัติ ' : 'ส่งกลับแก้ไข ') + subId
+        label: (decision === 'APPROVE' ? act.btnText + ' ' : 'ส่งกลับแก้ไข ') + subId
       });
-      this.toast('⏳ ส่งผลการพิจารณาเข้าคิวแล้ว ระบบจะอัปเดตหน้าจอให้อัตโนมัติครับ');
+      this.toast(`⏳ ส่งคำสั่ง${decision === 'APPROVE' ? act.verb : 'ส่งกลับแก้ไข'}เข้าคิวแล้ว ระบบจะอัปเดตหน้าจอให้อัตโนมัติครับ`);
     } else {
       this.toast('❌ ' + res.error);
     }
@@ -1210,6 +1218,24 @@ const App = {
     setTimeout(() => t.classList.add('hidden'), 4000);
   },
 
+  /* กำหนดคำเรียกปุ่มและข้อความยืนยันตามสายงาน: เห็นชอบ / ยืนยัน / รับรอง */
+  getApproveActionInfo(status) {
+    const st = String(status || '').trim().toUpperCase();
+    if (st === 'WAIT_HEAD') {
+      return { btnText: 'เห็นชอบ', verb: 'เห็นชอบ', confirmText: 'ยืนยันการ "เห็นชอบ" รายงานผลรายการนี้ใช่หรือไม่?', title: 'ยืนยันการเห็นชอบ' };
+    }
+    if (st === 'WAIT_PROVINCE') {
+      return { btnText: 'เห็นชอบ', verb: 'เห็นชอบ', confirmText: 'ยืนยันการ "เห็นชอบ" รายงานผลจากอำเภอรายการนี้ใช่หรือไม่?', title: 'ยืนยันการเห็นชอบ (ระดับจังหวัด)' };
+    }
+    if (st === 'WAIT_REVIEWER') {
+      return { btnText: 'ยืนยันข้อมูล', verb: 'ยืนยัน', confirmText: 'ยืนยันความถูกต้องของข้อมูลรายการนี้เพื่อส่งต่อ กพร. ใช่หรือไม่?', title: 'ยืนยันข้อมูล (หน่วยกำกับฯ)' };
+    }
+    if (st === 'WAIT_OPDC') {
+      return { btnText: 'รับรองผล', verb: 'รับรอง', confirmText: 'ยืนยันการ "รับรองผล" การดำเนินงานรายการนี้ใช่หรือไม่?', title: 'ยืนยันการรับรองผล (กพร.)' };
+    }
+    return { btnText: 'เห็นชอบ', verb: 'เห็นชอบ', confirmText: 'ยืนยันการดำเนินการรายการนี้ใช่หรือไม่?', title: 'ยืนยันการพิจารณา' };
+  },
+
   /* แปลรหัสรอบรายงานเป็นภาษาไทยครบทั้ง 3 รอบ (6M / 9M / 12M) */
   getRoundLabel(round, full = false) {
     const r = String(round || '9M').trim().toUpperCase();
@@ -1469,7 +1495,7 @@ const App = {
         items.push({
           type: 'INCOMING',
           icon: '🟠',
-          title: `อำเภอส่งรายงาน: ${s.kpi_id}`,
+          title: `รอจังหวัดเห็นชอบ ${s.kpi_id}`,
           desc: `${getOrgName(s)} (ผล: ${s.result_value ?? '-'})`,
           time: s.checker_time || s.updated_at || '',
           action: 'DETAIL',
@@ -1487,7 +1513,7 @@ const App = {
         items.push({
           type: 'INCOMING',
           icon: '🛡️',
-          title: `รอหน่วยกำกับฯ ตรวจ: ${s.kpi_id}`,
+          title: `รอหน่วยกำกับฯ ยืนยัน: ${s.kpi_id}`,
           desc: `${getOrgName(s)} (ผล: ${s.result_value ?? '-'})`,
           time: s.checker_time || s.updated_at || '',
           action: 'DETAIL',
