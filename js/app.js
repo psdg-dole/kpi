@@ -17,7 +17,9 @@ const App = {
     dashboard: [],
     activeTab: '',
     queueItems: [],
-    _queueTimer: null
+    _queueTimer: null,
+    _lastSyncAt: 0,
+    _isSyncing: false
   },
 
   init() {
@@ -30,6 +32,25 @@ const App = {
       this.showApp();
       this.loadInitData();
     }
+
+    // แบบที่ 1 (Quota-Safe): แอบอัปเดตกระดิ่งเงียบๆ เฉพาะตอนสลับจอกลับมาดูเว็บ และทิ้งระยะพักอย่างน้อย 3 นาที
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!sessionStorage.getItem('dole_kpi_token') || !this.state.user) return;
+      const elapsed = Date.now() - (this.state._lastSyncAt || 0);
+      if (elapsed >= 180000 && !this.state._isSyncing) {
+        this.loadInitData(true);
+      }
+    });
+
+    // คลิกพื้นที่ว่างนอกกล่องกระดิ่งให้ปิดหน้าต่างแจ้งเตือนอัตโนมัติ
+    document.addEventListener('click', e => {
+      const wrap = document.getElementById('noti-wrap');
+      const panel = document.getElementById('noti-panel');
+      if (wrap && panel && !panel.classList.contains('hidden') && !wrap.contains(e.target)) {
+        panel.classList.add('hidden');
+      }
+    });
   },
 
   async handleLogin(e) {
@@ -169,15 +190,26 @@ const App = {
   },
 
   async loadInitData(silent = false) {
-    if (!silent) this.setLoading(true, 'กำลังโหลดข้อมูลตัวชี้วัด...');
-    const res = await ApiClient.request('getInitData', {});
-    if (!silent) this.setLoading(false);
+    if (this.state._isSyncing) return;
+    this.state._isSyncing = true;
 
-    if (!res.ok) {
-      if (!silent) this.toast(res.error || 'โหลดข้อมูลไม่สำเร็จ');
+    const prevNotiCount = silent ? this.getNotiItems().length : -1;
+    if (!silent) this.setLoading(true, 'กำลังโหลดข้อมูลตัวชี้วัด...');
+
+    let res;
+    try {
+      res = await ApiClient.request('getInitData', {});
+    } finally {
+      this.state._isSyncing = false;
+      if (!silent) this.setLoading(false);
+    }
+
+    if (!res || !res.ok) {
+      if (!silent) this.toast((res && res.error) || 'โหลดข้อมูลไม่สำเร็จ');
       return;
     }
 
+    this.state._lastSyncAt = Date.now();
     this.state.config = res.config || {};
     this.state.fiscalYear = res.fiscal_year;
     this.state.reportRound = res.report_round;
@@ -195,10 +227,15 @@ const App = {
     const roundText = this.getRoundLabel(res.report_round);
     this.state.orgContacts = res.org_contacts || {};
     this.state.mustChangePin = Boolean(res.must_change_pin);
-    document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} \vert{}${roundText}`;
+    document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} | ${roundText}`;
+
+    this.renderNotiBell();
 
     if (silent) {
-      // โหมดอัปเดตเงียบ: อัปเดตตัวเลขที่เมนูซ้ายและวาดการ์ดฉากหลัง โดยไม่รบกวนหน้ากรอกข้อมูลหน่วยงานหรือ Pop-up ที่เปิดอยู่
+      const newNotiCount = this.getNotiItems().length;
+      if (prevNotiCount >= 0 && newNotiCount > prevNotiCount) {
+        this.toast(`🔔 มีรายการแจ้งเตือนใหม่เข้ามา ${newNotiCount - prevNotiCount} รายการ`);
+      }
       this.buildNavTabs(this.state.user.role, true, true);
       if (this.state.activeTab !== 'tab-org-profile') {
         this.renderActiveTab();
@@ -1289,6 +1326,7 @@ const App = {
 
     this.buildNavTabs(this.state.user.role, true, true);
     if (this.state.activeTab === 'tab-queue') this.renderQueueTab();
+    this.renderNotiBell();
 
     if (newlyDone > 0) {
       this.toast(`✅ ประมวลผลข้อมูลสำเร็จ ${newlyDone} รายการ`);
@@ -1361,6 +1399,198 @@ const App = {
         <div class="q-list">${listHtml}</div>
       </div>
     `;
+  },
+
+  /* ==================== 4.8 ระบบกระดิ่งแจ้งเตือนตามสายงาน (Quota-Safe) ==================== */
+  getNotiItems() {
+    const u = this.state.user;
+    if (!u) return [];
+    const role = u.role;
+    const myOrgId = String(u.org_id || '').trim();
+    const myOrgLevel = String(u.org_level || '').trim().toUpperCase();
+    const items = [];
+
+    const kpiPool = [
+      ...(this.state.kpis || []),
+      ...(this.state.reviewerKpis || []),
+      ...(this.state.allKpis || [])
+    ];
+    const getKpiName = id => {
+      const k = kpiPool.find(x => String(x.kpi_id) === String(id));
+      return k ? `${k.kpi_id}: ${k.kpi_name}` : String(id || '');
+    };
+    const getOrgName = (sub) => {
+      if (sub.org_name) return sub.org_name;
+      const oid = String(sub.org_id || '').trim();
+      if (oid === myOrgId) return u.org_name || oid;
+      const child = (this.state.childOrgs || []).find(o => String(o.org_id || '').trim() === oid);
+      return (child && child.org_name) || oid;
+    };
+
+    // 1. งานถูกตีกลับให้แก้ไข (สีแดง) — แจ้ง MAKER และ CHECKER ของหน่วยงานตัวเอง
+    if (['MAKER', 'CHECKER'].includes(role)) {
+      (this.state.submissions || []).forEach(s => {
+        if (String(s.org_id || '').trim() !== myOrgId) return;
+        if (!['RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(s.status)) return;
+        items.push({
+          type: 'RETURNED',
+          icon: '🔴',
+          title: `ส่งกลับแก้ไข: ${s.kpi_id}`,
+          desc: s.reviewer_remark ? `เหตุผล: ${s.reviewer_remark}` : getKpiName(s.kpi_id),
+          time: s.updated_at || '',
+          action: role === 'MAKER' ? 'REPORT' : 'DETAIL',
+          targetId: role === 'MAKER' ? s.kpi_id : s.sub_id,
+          tabId: role === 'MAKER' ? 'tab-report' : 'tab-dashboard'
+        });
+      });
+    }
+
+    // 2. รายงานรอ ผอ. เห็นชอบ (สีส้ม) — เฉพาะ CHECKER ของหน่วยงานตัวเอง
+    if (role === 'CHECKER') {
+      (this.state.submissions || []).forEach(s => {
+        if (String(s.org_id || '').trim() !== myOrgId || s.status !== 'WAIT_HEAD') return;
+        items.push({
+          type: 'INCOMING',
+          icon: '🟠',
+          title: `รอ ผอ. เห็นชอบ: ${s.kpi_id}`,
+          desc: `ผู้รายงาน: ${s.maker_name || '-'} (${s.result_value ?? '-'})`,
+          time: s.maker_time || s.updated_at || '',
+          action: 'DETAIL',
+          targetId: s.sub_id,
+          tabId: 'tab-approve'
+        });
+      });
+    }
+
+    // 3. รายงานจากอำเภอ/สถานศึกษาส่งมารอจังหวัดตรวจ (สีส้ม)
+    if (myOrgLevel === 'PROVINCE') {
+      (this.state.submissions || []).forEach(s => {
+        if (s.status !== 'WAIT_PROVINCE' || String(s.org_id || '').trim() === myOrgId) return;
+        items.push({
+          type: 'INCOMING',
+          icon: '🟠',
+          title: `อำเภอส่งรายงาน: ${s.kpi_id}`,
+          desc: `${getOrgName(s)} (ผล: ${s.result_value ?? '-'})`,
+          time: s.checker_time || s.updated_at || '',
+          action: 'DETAIL',
+          targetId: s.sub_id,
+          tabId: 'tab-rollup'
+        });
+      });
+    }
+
+    // 4. รายงานรอหน่วยกำกับติดตามตรวจสอบ (Auto-Reviewer / REVIEWER)
+    if (role === 'REVIEWER' || (['MAKER', 'CHECKER'].includes(role) && (this.state.reviewerKpis || []).length > 0)) {
+      const revPool = role === 'REVIEWER' ? (this.state.submissions || []) : (this.state.reviewerSubmissions || []);
+      revPool.forEach(s => {
+        if (s.status !== 'WAIT_REVIEWER') return;
+        items.push({
+          type: 'INCOMING',
+          icon: '🛡️',
+          title: `รอหน่วยกำกับฯ ตรวจ: ${s.kpi_id}`,
+          desc: `${getOrgName(s)} (ผล: ${s.result_value ?? '-'})`,
+          time: s.checker_time || s.updated_at || '',
+          action: 'DETAIL',
+          targetId: s.sub_id,
+          tabId: role === 'REVIEWER' ? 'tab-approve' : 'tab-reviewer'
+        });
+      });
+    }
+
+    // 5. รายงานรอ กพร. ตรวจรับรองขั้นสุดท้าย (PSDG / ADMIN)
+    if (['PSDG', 'ADMIN'].includes(role)) {
+      (this.state.submissions || []).forEach(s => {
+        if (s.status !== 'WAIT_OPDC') return;
+        items.push({
+          type: 'INCOMING',
+          icon: '🟠',
+          title: `รอ กพร. รับรอง: ${s.kpi_id}`,
+          desc: `${getOrgName(s)} (ผล: ${s.result_value ?? '-'})`,
+          time: s.reviewer_time || s.updated_at || '',
+          action: 'DETAIL',
+          targetId: s.sub_id,
+          tabId: 'tab-approve'
+        });
+      });
+    }
+
+    // 6. แจ้งเตือนหากมีคิวส่งข้อมูลผิดพลาด (ERROR)
+    if (role !== 'EXECUTIVE') {
+      (this.state.queueItems || []).filter(q => q.status === 'ERROR').slice(0, 5).forEach(q => {
+        items.push({
+          type: 'RETURNED',
+          icon: '⚠️',
+          title: `ส่งข้อมูลไม่สำเร็จ: ${q.label}`,
+          desc: q.error_message || 'กรุณาตรวจสอบรายละเอียดในหน้าสถานะการส่งข้อมูล',
+          time: q.processed_at || q.created_at || '',
+          action: 'QUEUE',
+          targetId: q.queue_id,
+          tabId: 'tab-queue'
+        });
+      });
+    }
+
+    return items;
+  },
+
+  renderNotiBell() {
+    const badge = document.getElementById('noti-badge');
+    const panel = document.getElementById('noti-panel');
+    if (!badge || !panel) return;
+
+    const items = this.getNotiItems();
+    const count = items.length;
+
+    if (count > 0) {
+      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const bodyHtml = count ? items.map(it => `
+      <div class="noti-item ${it.type === 'RETURNED' ? 'noti-item-red' : 'noti-item-amber'}" onclick="App.openNotiItem('${esc(it.action)}', '${esc(it.targetId)}', '${esc(it.tabId)}')">
+        <div class="noti-item-ico">${it.icon}</div>
+        <div class="noti-item-body">
+          <div class="noti-item-title">${esc(it.title)}</div>
+          <div class="noti-item-desc">${esc(it.desc)}</div>
+          ${it.time ? `<div class="noti-item-time">${esc(it.time)}</div>` : ''}
+        </div>
+      </div>
+    `).join('') : `
+      <div class="noti-empty">
+        <div style="font-size:24px; margin-bottom:4px;">✅</div>
+        <div>ไม่มีรายการค้างรอตรวจสอบหรือตีกลับในขณะนี้ครับ</div>
+      </div>
+    `;
+
+    panel.innerHTML = `
+      <div class="noti-panel-head">
+        <strong>🔔 การแจ้งเตือน (${count})</strong>
+        <button type="button" class="noti-refresh-link" onclick="App.loadInitData()">รีเฟรช</button>
+      </div>
+      <div class="noti-panel-list">${bodyHtml}</div>
+    `;
+  },
+
+  toggleNotiPanel(e) {
+    if (e) e.stopPropagation();
+    const panel = document.getElementById('noti-panel');
+    if (!panel) return;
+    this.renderNotiBell();
+    panel.classList.toggle('hidden');
+  },
+
+  openNotiItem(action, targetId, tabId) {
+    const panel = document.getElementById('noti-panel');
+    if (panel) panel.classList.add('hidden');
+    if (tabId) this.switchTab(tabId);
+    if (action === 'REPORT' && targetId) {
+      this.openReportModal(targetId);
+    } else if (action === 'DETAIL' && targetId) {
+      this.openSubmissionDetailModal(targetId);
+    }
   },
 
   /* ==================== 5. หน้าอัปเดตข้อมูลหน่วยงาน (ผอ. & จนท.รายงาน) ==================== */
