@@ -177,13 +177,13 @@ const KpiBuilder = {
 
           <div class="kb-grid-2">
             <div class="form-group">
-              <label>สูตรคำนวณรอบ 9 เดือน</label>
+              <label>สูตรคำนวณระหว่างปี (รอบ 6M / 9M)</label>
               <input id="kb-f9" class="input-control" value="${this.esc(k.formula_9m || '(passed / total) * 100')}" onfocus="KpiBuilder.activeFormulaId='kb-f9'" oninput="KpiBuilder.updatePreview()" required />
             </div>
             <div class="form-group">
               <label style="display:flex; justify-content:space-between;">
                 <span>สูตรคำนวณรอบ 12 เดือน</span>
-                <a href="javascript:void(0)" style="font-size:12px;" onclick="KpiBuilder.copyFormula9to12()">คัดลอกสูตร 9 เดือน</a>
+                <a href="javascript:void(0)" style="font-size:12px;" onclick="KpiBuilder.copyFormula9to12()">คัดลอกสูตรระหว่างปี</a>
               </label>
               <input id="kb-f12" class="input-control" value="${this.esc(k.formula_12m || k.formula_9m || '(passed / total) * 100')}" onfocus="KpiBuilder.activeFormulaId='kb-f12'" oninput="KpiBuilder.updatePreview()" required />
             </div>
@@ -194,7 +194,7 @@ const KpiBuilder = {
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
               <strong style="font-size:13px; color:var(--navy);">ทดลองคำนวณก่อนบันทึก</strong>
               <select id="kb-prev-round" class="input-control" style="width:auto; padding:3px 8px; font-size:12px;" onchange="KpiBuilder.renderPreviewInputs()">
-                <option value="9M">จำลองรอบ 9 เดือน</option>
+                <option value="9M">จำลองรอบ 6M / 9M</option>
                 <option value="12M">จำลองรอบ 12 เดือน</option>
               </select>
             </div>
