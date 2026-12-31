@@ -479,6 +479,20 @@ const App = {
     document.querySelectorAll('.kpi-input').forEach(el => inputs[el.dataset.key] = el.value);
 
     if (!isDraft) {
+      if (String(this.state.user.org_level || '').toUpperCase() === 'PROVINCE' && kpi.rollup_mode && kpi.rollup_mode !== 'NONE') {
+        const districts = this.state.childOrgs || [];
+        if (districts.length > 0) {
+          const approvedCount = districts.filter(d => {
+            const dId = String(d.org_id || '').trim();
+            const s = (this.state.submissions || []).find(x => String(x.org_id || '').trim() === dId && x.kpi_id === kpiId);
+            return s && s.status === 'PROVINCE_APPROVED';
+          }).length;
+          if (approvedCount < districts.length) {
+            return this.toast(`⚠️ ยังเห็นชอบรายงานของอำเภอไม่ครบทุกแห่ง (${approvedCount}/${districts.length} แห่ง) กรุณาตรวจสอบในแท็บ "รวมยอดระดับอำเภอ" ให้ครบก่อนส่งภาพรวมจังหวัดครับ`);
+          }
+        }
+      }
+
       for (const f of fields) {
         if (f.round === '12M' && this.state.reportRound !== '12M') continue;
         const val = String(inputs[f.key] ?? '').trim();
@@ -637,7 +651,7 @@ const App = {
           <div style="cursor:pointer;" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')" title="คลิกเพื่อดูข้อมูลดิบที่กรอก">
             <div class="kpi-meta">
               <strong>${esc(sub.kpi_id)} | ${esc(levelThai)}</strong>
-              <span class="badge badge-amber">รอหน่วยกำกับฯ ยืนยัน</span>
+              <span class="badge badge-blue">รอหน่วยกำกับฯ ยืนยัน</span>
             </div>
             <h3 style="margin-bottom:4px;">${esc(sub.org_name || sub.org_id)}</h3>
             <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;">
