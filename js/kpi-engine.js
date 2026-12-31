@@ -58,11 +58,11 @@ const KpiEngine = {
     const map = {
       'DRAFT': { text: 'บันทึกร่าง', cls: 'badge-gray' },
       'WAIT_HEAD': { text: 'รอ ผอ. เห็นชอบ', cls: 'badge-amber' },
-      'WAIT_PROVINCE': { text: 'รอจังหวัดตรวจ', cls: 'badge-amber' },
-      'PROVINCE_APPROVED': { text: 'จังหวัดตรวจผ่านแล้ว', cls: 'badge-green' },
-      'WAIT_REVIEWER': { text: 'รอหน่วยกำกับฯ ตรวจ', cls: 'badge-blue' },
+      'WAIT_PROVINCE': { text: 'รอจังหวัดเห็นชอบ', cls: 'badge-amber' },
+      'PROVINCE_APPROVED': { text: 'จังหวัดเห็นชอบแล้ว', cls: 'badge-green' },
+      'WAIT_REVIEWER': { text: 'รอหน่วยกำกับฯ ยืนยัน', cls: 'badge-blue' },
       'WAIT_OPDC': { text: 'รอ กพร. รับรอง', cls: 'badge-blue' },
-      'CERTIFIED': { text: 'รับรองผลแล้ว', cls: 'badge-green' },
+      'CERTIFIED': { text: 'กพร. รับรองแล้ว', cls: 'badge-green' },
       'RETURNED_TO_MAKER': { text: 'ส่งกลับแก้ไข (จนท.)', cls: 'badge-red' },
       'RETURNED_TO_UNIT': { text: 'ส่งกลับแก้ไข (หน่วย)', cls: 'badge-red' }
     };
