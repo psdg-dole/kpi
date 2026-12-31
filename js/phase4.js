@@ -19,13 +19,13 @@ const Phase4 = {
     const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
     if (!rollupKpis.length || !districts.length) {
-      el.innerHTML = '<div class="kpi-card">ไม่มีตัวชี้วัดที่ต้องตรวจรับรองหรือรวมยอดจากระดับอำเภอในขณะนี้ครับ</div>';
+      el.innerHTML = '<div class="kpi-card">ไม่มีตัวชี้วัดที่ต้องเห็นชอบหรือรวมยอดจากระดับอำเภอในขณะนี้ครับ</div>';
       return;
     }
 
     const provTools = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-        <h3 style="margin:0; color:var(--navy);">ตรวจรับรองและรวมยอดระดับอำเภอ / สถาบันเฉพาะด้าน</h3>
+        <h3 style="margin:0; color:var(--navy);">เห็นชอบและรวมยอดระดับอำเภอ / สถาบันเฉพาะด้าน</h3>
         <button class="btn btn-outline btn-sm" onclick="App.openResetPinModal(true)">รีเซ็ต PIN อำเภอในสังกัด</button>
       </div>
     `;
@@ -46,14 +46,14 @@ const Phase4 = {
               <div style="font-size:11.5px; color:var(--muted);">${esc(dId)}</div>
             </td>
             <td>${sub ? `${esc(sub.result_value)} ${esc(kpi.unit_label)}` : '-'}</td>
-            <td><span class="badge ${st.cls}">${sub && sub.status === 'PROVINCE_APPROVED' ? 'จังหวัดตรวจผ่านแล้ว' : st.text}</span></td>
+            <td><span class="badge ${st.cls}">${st.text}</span></td>
             <td style="white-space:nowrap;">
               <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
                 ${sub ? `<button class="btn btn-outline btn-sm" onclick="App.openSubmissionDetailModal('${esc(sub.sub_id)}')">🔍 ดูข้อมูล</button>` : '-'}
                 ${canReview ? (App.isSubPending(sub.sub_id)
                   ? '<span class="badge badge-amber">⏳ กำลังประมวลผล...</span>'
-                  : `<button class="btn btn-success btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">ผ่าน</button>
-                     <button class="btn btn-danger btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งแก้</button>`
+                  : `<button class="btn btn-success btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'APPROVE')">เห็นชอบ</button>
+                     <button class="btn btn-danger btn-sm" onclick="App.decideSubmission('${esc(sub.sub_id)}', 'REJECT')">ส่งกลับ</button>`
                 ) : ''}
               </div>
             </td>
@@ -66,23 +66,24 @@ const Phase4 = {
         const s = App.state.submissions.find(x => String(x.org_id || '').trim() === dId && x.kpi_id === kpi.kpi_id);
         return s && s.status === 'PROVINCE_APPROVED';
       }).length;
+      const allApproved = districts.length > 0 && approvedCount === districts.length;
 
       return `
         <div class="kpi-card" style="margin-bottom:18px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
               <strong style="color:var(--navy);">${esc(kpi.kpi_id)}: ${esc(kpi.kpi_name)}</strong>
-              <div style="font-size:13px; color:var(--muted);">ตรวจผ่านแล้ว ${approvedCount} / ${districts.length} แห่ง</div>
+              <div style="font-size:13px; color:var(--muted);">จังหวัดเห็นชอบแล้ว ${approvedCount} / ${districts.length} แห่ง</div>
             </div>
             ${hasRollup ? `
-              <button class="btn btn-primary btn-sm" onclick="Phase4.applyRollupToProvince('${esc(kpi.kpi_id)}')">
-                รวมยอดดิบจากอำเภอขึ้นรายงานจังหวัด
+              <button class="btn ${allApproved ? 'btn-primary' : 'btn-outline'} btn-sm" ${allApproved ? '' : 'disabled'} onclick="Phase4.applyRollupToProvince('${esc(kpi.kpi_id)}')">
+                ${allApproved ? '✅ รวมยอดดิบจากอำเภอขึ้นรายงานจังหวัด' : `🔒 รอเห็นชอบครบทุกอำเภอ (${approvedCount}/${districts.length})`}
               </button>
             ` : ''}
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>สถานศึกษา / อำเภอ</th><th>ผลลัพธ์</th><th>สถานะ</th><th>ตรวจสอบ</th></tr></thead>
+              <thead><tr><th>สถานศึกษา / อำเภอ</th><th>ผลลัพธ์</th><th>สถานะ</th><th>พิจารณา</th></tr></thead>
               <tbody>${distRows}</tbody>
             </table>
           </div>
@@ -92,7 +93,7 @@ const Phase4 = {
   },
 
   /**
-   * รวมตัวตั้ง-ตัวหารดิบของทุกอำเภอที่ผ่านการตรวจแล้ว แล้วเปิดหน้าต่างกรอกผลของจังหวัดทันที
+   * รวมตัวตั้ง-ตัวหารดิบของทุกอำเภอที่จังหวัดเห็นชอบครบทุกแห่งแล้ว แล้วเปิดหน้าต่างกรอกผลของจังหวัดทันที
    */
   applyRollupToProvince(kpiId) {
     const kpi = App.state.kpis.find(k => k.kpi_id === kpiId);
@@ -100,11 +101,11 @@ const Phase4 = {
     const fields = JSON.parse(kpi.input_config_json || '[]');
 
     const approvedSubs = districts
-      .map(d => App.state.submissions.find(s => s.org_id === d.org_id && s.kpi_id === kpiId && s.status === 'PROVINCE_APPROVED'))
+      .map(d => App.state.submissions.find(s => String(s.org_id || '').trim() === String(d.org_id || '').trim() && s.kpi_id === kpiId && s.status === 'PROVINCE_APPROVED'))
       .filter(Boolean);
 
-    if (!approvedSubs.length) {
-      return App.toast('ยังไม่มีอำเภอที่กดตรวจ "ผ่าน" ในตัวชี้วัดนี้ครับ');
+    if (approvedSubs.length < districts.length) {
+      return App.toast(`⚠️ ยังเห็นชอบอำเภอไม่ครบทุกแห่ง (${approvedSubs.length}/${districts.length} แห่ง) กรุณาตรวจสอบให้ครบก่อนรวมยอดครับ`);
     }
 
     // รวมตัวเลขดิบแต่ละฟิลด์ (ไม่นำค่าร้อยละมาเฉลี่ยเด็ดขาด)
@@ -128,7 +129,7 @@ const Phase4 = {
           el.dispatchEvent(new Event('input'));
         }
       });
-      App.toast(`✅ ดึงยอดรวมดิบจาก ${approvedSubs.length} อำเภอเรียบร้อย ตรวจสอบแล้วกดส่งเสนอ ผอ. ได้เลยครับ`);
+      App.toast(`✅ ดึงยอดรวมดิบครบทั้ง ${approvedSubs.length} อำเภอเรียบร้อย ตรวจสอบแล้วกดส่งเสนอ ผอ.จังหวัด ได้เลยครับ`);
     }, 80);
   },
 
