@@ -10,6 +10,7 @@ const App = {
     allKpis: [],
     adminFilterYear: null,
     submissions: [],
+    prevSubmissions: [],
     reviewerKpis: [],
     reviewerSubmissions: [],
     childOrgs: [],
@@ -184,13 +185,14 @@ const App = {
     this.state.allKpis = res.all_kpis || [];
     if (!this.state.adminFilterYear) this.state.adminFilterYear = res.fiscal_year;
     this.state.submissions = res.submissions || [];
+    this.state.prevSubmissions = res.prev_submissions || [];
     this.state.reviewerKpis = res.reviewer_kpis || [];
     this.state.reviewerSubmissions = res.reviewer_submissions || [];
     this.state.risks = res.risks || [];
     this.state.childOrgs = res.child_orgs || [];
     this.state.dashboard = res.dashboard || [];
 
-    const roundText = res.report_round === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
+    const roundText = this.getRoundLabel(res.report_round);
     this.state.orgContacts = res.org_contacts || {};
     this.state.mustChangePin = Boolean(res.must_change_pin);
     document.getElementById('hdr-round-info').textContent = `ปีงบประมาณ ${res.fiscal_year} \vert{}${roundText}`;
@@ -269,20 +271,36 @@ const App = {
 
   openReportModal(kpiId) {
     const kpi = this.state.kpis.find(k => k.kpi_id === kpiId);
-    const sub = this.state.submissions.find(s => s.org_id === this.state.user.org_id && s.kpi_id === kpiId);
+    const myOrgId = String(this.state.user.org_id || '').trim();
+    const sub = this.state.submissions.find(s => String(s.org_id || '').trim() === myOrgId && s.kpi_id === kpiId);
+    const prevSub = this.getPrevSubmission(myOrgId, kpiId);
     const prevInputs = sub && sub.inputs_json ? JSON.parse(sub.inputs_json) : {};
     const fields = JSON.parse(kpi.input_config_json || '[]');
-    const isPending = this.isKpiPending(kpi.kpi_id);
-    const locked = isPending || (sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status));
+    const locked = sub && !['DRAFT', 'RETURNED_TO_MAKER', 'RETURNED_TO_UNIT'].includes(sub.status);
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const prevBannerHtml = prevSub ? `
+      <div style="background:#F0F9FF; border:1px solid #BAE6FD; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:13px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>
+            <strong style="color:#0369A1;">📌 ผลงานรอบก่อนหน้า (${esc(this.getRoundLabel(prevSub.report_round))}):</strong>
+            <strong style="color:var(--navy);">${esc(prevSub.result_value)} ${esc(kpi.unit_label)}</strong>
+            <span style="color:var(--muted);">(คะแนนถ่วงน้ำหนัก ${esc(prevSub.weighted_score)})</span>
+          </div>
+          ${!locked ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.pullPrevRoundInputs('${esc(kpi.kpi_id)}')">📋 ดึงข้อมูลรอบก่อนหน้ามาตั้งต้น</button>` : ''}
+        </div>
+        ${!locked ? `<div style="font-size:12px; color:#475569; margin-top:4px;">* หากเป็นตัวชี้วัดยอดสะสม กรุณากรอก <strong>ยอดสะสมตั้งแต่ 1 ต.ค. ถึงสิ้นรอบนี้</strong> (ระบบจะคำนวณผลต่างที่เพิ่มขึ้นให้เอง)</div>` : ''}
+      </div>
+    ` : '';
 
     const fieldsHtml = fields.map(f => {
-      if (f.round === '12M' && this.state.reportRound === '9M') return '';
+      if (f.round === '12M' && this.state.reportRound !== '12M') return '';
       const val = prevInputs[f.key] ?? '';
       if (f.type === 'milestone_5') {
         return `
           <div class="form-group">
-            <label>${f.label}</label>
-            <select class="input-control kpi-input" data-key="${f.key}" ${locked ? 'disabled' : ''}>
+            <label>${esc(f.label)}</label>
+            <select class="input-control kpi-input" data-key="${esc(f.key)}" ${locked ? 'disabled' : ''}>
               <option value="0">-- เลือกระดับความสำเร็จ --</option>
               <option value="1" ${val == 1 ? 'selected' : ''}>ระดับ 1: ศึกษาแนวทาง/หลักเกณฑ์</option>
               <option value="2" ${val == 2 ? 'selected' : ''}>ระดับ 2: วางแผนการดำเนินงาน</option>
@@ -293,39 +311,44 @@ const App = {
           </div>`;
       }
       if (f.type === 'textarea') {
-        return `<div class="form-group"><label>${f.label}</label><textarea rows="3" class="input-control kpi-input" data-key="${f.key}" ${locked ? 'disabled' : ''}>${val}</textarea></div>`;
+        return `<div class="form-group"><label>${esc(f.label)}</label><textarea rows="3" class="input-control kpi-input" data-key="${esc(f.key)}" ${locked ? 'disabled' : ''}>${esc(val)}</textarea></div>`;
       }
-      return `<div class="form-group"><label>${f.label}</label><input type="${f.type === 'number' ? 'number' : 'text'}" step="any" class="input-control kpi-input" data-key="${f.key}" value="${val}" ${locked ? 'disabled' : ''} /></div>`;
+      return `<div class="form-group"><label>${esc(f.label)}</label><input type="${f.type === 'number' ? 'number' : 'text'}" step="any" class="input-control kpi-input" data-key="${esc(f.key)}" value="${esc(val)}" ${locked ? 'disabled' : ''} /></div>`;
     }).join('');
 
     const html = `
       <form id="kpi-submit-form">
-        <p style="margin-top:0; font-weight:600;">${kpi.kpi_name}</p>
+        <p style="margin-top:0; font-weight:600;">${esc(kpi.kpi_name)}</p>
+        ${prevBannerHtml}
         ${fieldsHtml}
         <div class="score-box" id="live-preview-box">
-          <div><small>ผลคำนวณอัตโนมัติ</small><div id="live-res" style="font-weight:700; font-size:20px;">0</div></div>
+          <div>
+            <small>ผลคำนวณอัตโนมัติ</small>
+            <div id="live-res" style="font-weight:700; font-size:20px;">0</div>
+            <div id="live-delta" style="font-size:12px; margin-top:2px;"></div>
+          </div>
           <div style="text-align:right;"><small>คะแนนดิบ / ถ่วงน้ำหนัก</small><div id="live-score" style="font-weight:700; color:var(--navy);">0 / 0</div></div>
         </div>
         <div class="form-group">
           <label>ลิงก์หลักฐานอ้างอิง (Google Drive / URL)</label>
-          <input type="url" id="inp-ev-url" class="input-control" value="${sub ? (sub.evidence_url || '') : ''}" placeholder="https://drive.google.com/..." ${locked ? 'disabled' : ''} />
+          <input type="url" id="inp-ev-url" class="input-control" value="${sub ? esc(sub.evidence_url || '') : ''}" placeholder="https://drive.google.com/..." ${locked ? 'disabled' : ''} />
         </div>
         ${(!locked && kpi.allow_file_upload) ? `
           <div class="form-group">
             <label>หรืออัปโหลดไฟล์ PDF/รูปภาพ (ไม่เกิน ${this.state.config.max_file_size_mb || 5} MB)</label>
-            <input type="file" id="inp-ev-file" class="input-control" accept=".pdf,image/*" onchange="App.uploadFile('${kpi.kpi_id}')" />
+            <input type="file" id="inp-ev-file" class="input-control" accept=".pdf,image/*" onchange="App.uploadFile('${esc(kpi.kpi_id)}')" />
             <small id="upload-status" style="color:var(--blue);"></small>
           </div>` : ''}
-        <input type="hidden" id="inp-ev-name" value="${sub ? (sub.evidence_file_name || '') : ''}" />
+        <input type="hidden" id="inp-ev-name" value="${sub ? esc(sub.evidence_file_name || '') : ''}" />
         ${!locked ? `
           <div style="display:flex; gap:10px; margin-top:16px;">
-            <button type="button" class="btn btn-outline btn-full" onclick="App.submitKpi('${kpi.kpi_id}', true)">บันทึกร่าง</button>
-            <button type="button" class="btn btn-primary btn-full" onclick="App.submitKpi('${kpi.kpi_id}', false)">ส่งเสนอ ผอ. เห็นชอบ</button>
+            <button type="button" class="btn btn-outline btn-full" onclick="App.submitKpi('${esc(kpi.kpi_id)}', true)">บันทึกร่าง</button>
+            <button type="button" class="btn btn-primary btn-full" onclick="App.submitKpi('${esc(kpi.kpi_id)}', false)">ส่งเสนอ ผอ. เห็นชอบ</button>
           </div>` : ''}
       </form>
     `;
 
-    this.openModal(`รายงานผล: ${kpi.kpi_id}`, html);
+    this.openModal(`รายงานผล: ${kpi.kpi_id} (${this.getRoundLabel(this.state.reportRound)})`, html);
 
     const updateLive = () => {
       const inputs = {};
@@ -335,9 +358,49 @@ const App = {
       const sc = KpiEngine.calculateScore(resVal, kpi);
       document.getElementById('live-res').textContent = `${resVal} ${kpi.unit_label}`;
       document.getElementById('live-score').textContent = `${sc.rawScore} / ${sc.weightedScore} (${sc.levelText})`;
+
+      const deltaEl = document.getElementById('live-delta');
+      if (deltaEl && prevSub && !isNaN(Number(prevSub.result_value))) {
+        const diff = Number((Number(resVal) - Number(prevSub.result_value)).toFixed(2));
+        const pLabel = this.getRoundLabel(prevSub.report_round);
+        if (diff > 0) {
+          deltaEl.innerHTML = `<span style="color:#166534; font-weight:600;">📈 เพิ่มขึ้น +${diff} ${esc(kpi.unit_label)} จาก${esc(pLabel)}</span>`;
+        } else if (diff < 0) {
+          deltaEl.innerHTML = `<span style="color:#B45309; font-weight:600;">⚠️ ลดลง ${diff} จาก${esc(pLabel)} (หากเป็นยอดสะสม โปรดตรวจว่ากรอกยอดรวมตั้งแต่ 1 ต.ค. แล้ว)</span>`;
+        } else {
+          deltaEl.innerHTML = `<span style="color:var(--muted);">เท่าเดิมกับ${esc(pLabel)}</span>`;
+        }
+      }
     };
     document.querySelectorAll('.kpi-input').forEach(el => el.addEventListener('input', updateLive));
     updateLive();
+  },
+
+  pullPrevRoundInputs(kpiId) {
+    const myOrgId = String(this.state.user.org_id || '').trim();
+    const prevSub = this.getPrevSubmission(myOrgId, kpiId);
+    if (!prevSub) return this.toast('ไม่พบข้อมูลรอบก่อนหน้าสำหรับตัวชี้วัดนี้');
+
+    let prevInputs = {};
+    try {
+      prevInputs = typeof prevSub.inputs_json === 'string' ? JSON.parse(prevSub.inputs_json || '{}') : (prevSub.inputs_json || {});
+    } catch { prevInputs = {}; }
+
+    document.querySelectorAll('.kpi-input').forEach(el => {
+      const k = el.dataset.key;
+      if (prevInputs[k] !== undefined && prevInputs[k] !== null && prevInputs[k] !== '') {
+        el.value = prevInputs[k];
+        el.dispatchEvent(new Event('input'));
+      }
+    });
+
+    const evUrlEl = document.getElementById('inp-ev-url');
+    const evNameEl = document.getElementById('inp-ev-name');
+    if (evUrlEl && !evUrlEl.value.trim() && prevSub.evidence_url) {
+      evUrlEl.value = prevSub.evidence_url;
+      if (evNameEl) evNameEl.value = prevSub.evidence_file_name || '';
+    }
+    this.toast(`✅ ดึงข้อมูลตั้งต้นจาก${this.getRoundLabel(prevSub.report_round)}เรียบร้อย ปรับแก้ไขแล้วกดส่งได้เลยครับ`);
   },
 
   async uploadFile(kpiId) {
@@ -378,7 +441,7 @@ const App = {
 
     if (!isDraft) {
       for (const f of fields) {
-        if (f.round === '12M' && this.state.reportRound === '9M') continue;
+        if (f.round === '12M' && this.state.reportRound !== '12M') continue;
         const val = String(inputs[f.key] ?? '').trim();
         if (f.required && val === '') {
           return this.toast(`⚠️ กรุณากรอกช่อง "${f.label}" ให้ครบก่อนส่งครับ`);
@@ -598,11 +661,12 @@ const App = {
       '5': 'ระดับ 5: เข้ารับการประเมิน'
     };
 
+    const prevSub = this.getPrevSubmission(sub.org_id, sub.kpi_id);
     const usedKeys = new Set();
     const inputRows = [];
 
     fields.forEach(f => {
-      if (f.round === '12M' && String(sub.report_round || this.state.reportRound) === '9M') return;
+      if (f.round === '12M' && String(sub.report_round || this.state.reportRound) !== '12M') return;
       usedKeys.add(f.key);
       const rawVal = inputs[f.key];
       let displayVal = '-';
@@ -722,6 +786,14 @@ const App = {
             </div>
           </div>
           ${sub.achievement_level ? `<div style="text-align:center; font-size:12.5px; color:#1E40AF; font-weight:600; margin-top:6px;">ระดับผลสัมฤทธิ์: ${esc(sub.achievement_level)}</div>` : ''}
+          ${prevSub && !isNaN(Number(prevSub.result_value)) ? (() => {
+            const diff = Number((Number(sub.result_value) - Number(prevSub.result_value)).toFixed(2));
+            const diffTxt = diff > 0 ? `<span style="color:#166534;">📈 เพิ่มขึ้น +${diff}</span>`
+              : (diff < 0 ? `<span style="color:#B45309;">📉 ลดลง ${diff}</span>` : '<span style="color:var(--muted);">เท่าเดิม</span>');
+            return `<div style="text-align:center; font-size:12.5px; margin-top:6px; padding-top:6px; border-top:1px dashed #93C5FD;">
+              เทียบกับ${esc(this.getRoundLabel(prevSub.report_round))}: เดิม <strong>${esc(prevSub.result_value)} ${esc(kpi.unit_label || '')}</strong> → <strong>${diffTxt}</strong>
+            </div>`;
+          })() : ''}
         </div>
 
         <!-- หลักฐานและประวัติการส่ง -->
@@ -1099,6 +1171,28 @@ const App = {
     t.textContent = msg;
     t.classList.remove('hidden');
     setTimeout(() => t.classList.add('hidden'), 4000);
+  },
+
+  /* แปลรหัสรอบรายงานเป็นภาษาไทยครบทั้ง 3 รอบ (6M / 9M / 12M) */
+  getRoundLabel(round, full = false) {
+    const r = String(round || '9M').trim().toUpperCase();
+    if (full) {
+      if (r === '6M') return 'รอบ 6 เดือน (1 ต.ค. - 31 มี.ค.)';
+      if (r === '12M') return 'รอบ 12 เดือน (1 ต.ค. - 30 ก.ย.)';
+      return 'รอบ 9 เดือน (1 ต.ค. - 30 มิ.ย.)';
+    }
+    if (r === '6M') return 'รอบ 6 เดือน';
+    if (r === '12M') return 'รอบ 12 เดือน';
+    return 'รอบ 9 เดือน';
+  },
+
+  /* ค้นหาข้อมูลรายงานรอบก่อนหน้าของหน่วยงานและตัวชี้วัดนั้น (เช่น 9M เทียบ 6M, 12M เทียบ 9M/6M) */
+  getPrevSubmission(orgId, kpiId) {
+    const oid = String(orgId || '').trim();
+    const kid = String(kpiId || '').trim();
+    return (this.state.prevSubmissions || []).find(
+      s => String(s.org_id || '').trim() === oid && String(s.kpi_id || '').trim() === kid
+    ) || null;
   },
 
   /* พจนานุกรมแปลรหัสระดับหน่วยงานเป็นภาษาไทย (หลังบ้านยังเก็บรหัสอังกฤษเหมือนเดิม) */
