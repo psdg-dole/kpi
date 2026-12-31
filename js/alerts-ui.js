@@ -789,7 +789,7 @@ const AlertsUI = {
       waitHead.forEach((x, i) => lines.push(`${i + 1}. ${x.name} (${x.kpis.join(', ')})`));
     }
     if (waitProvince.length) {
-      lines.push(`\n🟡 ส่งมาแล้ว อยู่ระหว่างจังหวัดตรวจรับรอง (${waitProvince.length} แห่ง):`);
+      lines.push(`\n🟡 ส่งมาแล้ว รอจังหวัดเห็นชอบ (${waitProvince.length} แห่ง):`);
       waitProvince.forEach((x, i) => lines.push(`${i + 1}. ${x.name} (${x.kpis.join(', ')})`));
     }
     this._lastLineText = lines.join('\n');
@@ -801,7 +801,7 @@ const AlertsUI = {
             <strong>ติดตามสถานะอำเภอในสังกัด:</strong>
             ส่งครบแล้ว <span class="badge badge-green">${completedCount}/${total} แห่ง</span>
             ${pendingTotal > 0 ? `| ค้างดำเนินการ <span class="badge badge-amber">${pendingTotal} แห่ง</span>` : '| <strong style="color:#166534;">ครบทุกอำเภอแล้ว 🎉</strong>'}
-            ${waitProvince.length ? ` (รอจังหวัดตรวจเอง <strong>${waitProvince.length}</strong> แห่ง)` : ''}
+            ${waitProvince.length ? ` (รอจังหวัดเห็นชอบ <strong>${waitProvince.length}</strong> แห่ง)` : ''}
           </div>
           <span class="al-prov-toggle">คลิกดูรายชื่ออำเภอ ▾</span>
         </summary>
@@ -820,8 +820,8 @@ const AlertsUI = {
               ${waitHead.length ? waitHead.map(x => `<div class="al-prov-item">${this.esc(x.name)} <small>(${x.kpis.join(', ')})</small></div>`).join('') : '<div class="al-prov-empty">ไม่มีรายการค้าง</div>'}
             </div>
             <div class="al-prov-col">
-              <div class="al-prov-col-head" style="color:#1E40AF;">🟡 ค้างโต๊ะจังหวัดตรวจ (${waitProvince.length})</div>
-              ${waitProvince.length ? waitProvince.map(x => `<div class="al-prov-item">${this.esc(x.name)} <small>(${x.kpis.join(', ')})</small></div>`).join('') : '<div class="al-prov-empty">ตรวจครบแล้ว</div>'}
+              <div class="al-prov-col-head" style="color:#1E40AF;">🟡 รอจังหวัดเห็นชอบ (${waitProvince.length})</div>
+              ${waitProvince.length ? waitProvince.map(x => `<div class="al-prov-item">${this.esc(x.name)} <small>(${x.kpis.join(', ')})</small></div>`).join('') : '<div class="al-prov-empty">เห็นชอบครบแล้ว</div>'}
             </div>
           </div>
         </div>
