@@ -131,7 +131,7 @@ const DashboardUI = {
       <div class="db-header">
         <div>
           <h3 style="margin:0; color:var(--navy);">ภาพรวมผลการดำเนินงานตามตัวชี้วัด (Executive Dashboard)</h3>
-          <small style="color:var(--muted);">ปีงบประมาณ ${App.state.fiscalYear} | ${App.state.reportRound === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน'} | ข้อมูลที่แสดง ${total.toLocaleString()} รายการ</small>
+          <small style="color:var(--muted);">ปีงบประมาณ ${App.state.fiscalYear} | ${App.getRoundLabel(App.state.reportRound)} | ข้อมูลที่แสดง ${total.toLocaleString()} รายการ</small>
         </div>
         <div class="db-export-bar">
           <button type="button" class="btn btn-outline btn-sm" onclick="DashboardUI.exportSummaryByOrgCsv()">📊 สรุปรายหน่วยงาน (CSV)</button>
