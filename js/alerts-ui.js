@@ -404,6 +404,7 @@ const AlertsUI = {
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <input id="al-pane-fy" type="number" min="2565" max="2590" class="input-control" style="width:100px;" value="${activeFy}" />
             <select id="al-pane-rr" class="input-control" style="width:auto;">
+              <option value="6M" ${activeRr === '6M' ? 'selected' : ''}>รอบ 6 เดือน (6M)</option>
               <option value="9M" ${activeRr === '9M' ? 'selected' : ''}>รอบ 9 เดือน (9M)</option>
               <option value="12M" ${activeRr === '12M' ? 'selected' : ''}>รอบ 12 เดือน (12M)</option>
             </select>
@@ -475,7 +476,7 @@ const AlertsUI = {
     if (!fy || fy < 2560 || fy > 2600) {
       return App.toast('⚠️ กรุณาระบุปีงบประมาณ พ.ศ. ให้ถูกต้องครับ');
     }
-    const label = rr === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
+    const label = App.getRoundLabel(rr);
     const ok = await App.confirmDialog(`ยืนยันการเปลี่ยนรอบรายงานหลักเป็น "ปีงบประมาณ ${fy} (${label})" ใช่หรือไม่?`, 'ยืนยันเปลี่ยนรอบรายงาน');
     if (!ok) return;
 
@@ -774,7 +775,7 @@ const AlertsUI = {
     const total = childOrgs.length;
     const pendingTotal = total - completedCount;
 
-    const roundLabel = App.state.reportRound === '12M' ? 'รอบ 12 เดือน' : 'รอบ 9 เดือน';
+    const roundLabel = App.getRoundLabel(App.state.reportRound);
     const lines = [
       `📢 ติดตามการรายงานผล KPI ปีงบประมาณ ${App.state.fiscalYear} (${roundLabel})`,
       `✅ ส่งและผ่านการตรวจครบแล้ว: ${completedCount}/${total} อำเภอ`
