@@ -47,6 +47,13 @@
       </div>
       <div class="topbar-user">
         <span id="hdr-user-badge" class="badge badge-amber"></span>
+        <div class="noti-wrap" id="noti-wrap">
+          <button type="button" id="noti-bell-btn" class="noti-bell-btn" onclick="App.toggleNotiPanel(event)" title="การแจ้งเตือนตามสายงาน" aria-label="การแจ้งเตือน">
+            <span>🔔</span>
+            <span id="noti-badge" class="noti-badge hidden">0</span>
+          </button>
+          <div id="noti-panel" class="noti-panel hidden"></div>
+        </div>
         <button class="btn btn-outline btn-sm" onclick="App.loadInitData()">รีเฟรชข้อมูล</button>
         <button class="btn btn-outline btn-sm" onclick="Phase4.printOfficialReport()">พิมพ์ใบรับรอง (PDF)</button>
         <button class="btn btn-outline btn-sm" onclick="App.openChangePinModal(false)">เปลี่ยน PIN</button>
