@@ -225,7 +225,7 @@ const Phase4 = {
     const org = App.state.org || {};
     const mySubs = App.state.submissions.filter(s => s.org_id === u.org_id);
     const myRisks = (App.state.risks || []).filter(r => r.org_id === u.org_id);
-    const roundText = App.state.reportRound === '12M' ? 'รอบ 12 เดือน (1 ต.ค. - 30 ก.ย.)' : 'รอบ 9 เดือน (1 ต.ค. - 30 มิ.ย.)';
+    const roundText = App.getRoundLabel(App.state.reportRound, true);
 
     let totalWeighted = 0;
     const tableRows = App.state.kpis.map(kpi => {
