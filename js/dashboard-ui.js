@@ -152,7 +152,7 @@ const DashboardUI = {
           <div class="db-stat-sub">คิดเป็น <strong>${certPct}%</strong> ของรายการที่แสดง</div>
         </div>
         <div class="db-stat-card db-card-amber">
-          <div class="db-stat-lbl">อยู่ระหว่างรอตรวจ / เห็นชอบ</div>
+          <div class="db-stat-lbl">รอเห็นชอบ / ยืนยัน / รับรอง</div>
           <div class="db-stat-num" style="color:var(--amber);">${pending.toLocaleString()}</div>
           <div class="db-stat-sub">รอ ผอ. / จังหวัด / หน่วยกำกับฯ / กพร.</div>
         </div>
@@ -185,8 +185,8 @@ const DashboardUI = {
         <select class="input-control" onchange="DashboardUI.setFilter('status', this.value)">
           <option value="">ทุกสถานะ</option>
           <option value="CERTIFIED" ${this.filters.status === 'CERTIFIED' ? 'selected' : ''}>กพร. รับรองแล้ว</option>
-          <option value="PENDING" ${this.filters.status === 'PENDING' ? 'selected' : ''}>รอตรวจ / เห็นชอบ</option>
-          <option value="PROVINCE_APPROVED" ${this.filters.status === 'PROVINCE_APPROVED' ? 'selected' : ''}>จังหวัดรับรองแล้ว</option>
+          <option value="PENDING" ${this.filters.status === 'PENDING' ? 'selected' : ''}>รอเห็นชอบ / ยืนยัน / รับรอง</option>
+          <option value="PROVINCE_APPROVED" ${this.filters.status === 'PROVINCE_APPROVED' ? 'selected' : ''}>จังหวัดเห็นชอบแล้ว</option>
           <option value="RETURNED" ${this.filters.status === 'RETURNED' ? 'selected' : ''}>ส่งกลับแก้ไข</option>
           <option value="DRAFT" ${this.filters.status === 'DRAFT' ? 'selected' : ''}>บันทึกร่าง</option>
         </select>
